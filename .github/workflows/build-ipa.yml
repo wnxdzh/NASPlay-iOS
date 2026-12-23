@@ -61,14 +61,14 @@ jobs:
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
-          zip -qry ../FeiNiuPlay-unsigned.ipa Payload
-          ls -lh ../FeiNiuPlay-unsigned.ipa
+          zip -qry ../NASPlay-unsigned.ipa Payload
+          ls -lh ../NASPlay-unsigned.ipa
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FeiNiuPlay-unsigned-ipa
-          path: build/FeiNiuPlay-unsigned.ipa
+          name: NASPlay-unsigned-ipa
+          path: build/NASPlay-unsigned.ipa
           retention-days: 30
 
       - name: Publish GitHub Release IPA on Tag
@@ -77,5 +77,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "FeiNiuPlay $TAG" --generate-notes
-          gh release upload "$TAG" build/FeiNiuPlay-unsigned.ipa --clobber
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "NASPlay $TAG" --generate-notes
+          gh release upload "$TAG" build/NASPlay-unsigned.ipa --clobber
