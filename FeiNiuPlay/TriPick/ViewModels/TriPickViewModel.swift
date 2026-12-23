@@ -48,7 +48,7 @@ struct HeroPresentationSession: Identifiable, Equatable {
 final class TriPickViewModel: ObservableObject {
     @AppStorage("tripick_base_url") var baseURL: String = TriPickDefaults.defaultBaseURL
     @AppStorage("tripick_aspect_mode") var aspectModeRaw: String = TriPickAspectMode.fit.rawValue
-    @AppStorage("tripick_github_repo") var githubUpdateRepo: String = "wnxdzh/FeiNiuPlay-iOS"
+    @AppStorage("tripick_github_repo") var githubUpdateRepo: String = "wnxdzh/NASPlay-iOS"
     @AppStorage("tripick_github_token") var githubUpdateToken: String = ""
 
     @Published var selectedTab: TriPickMainTab = .explore {

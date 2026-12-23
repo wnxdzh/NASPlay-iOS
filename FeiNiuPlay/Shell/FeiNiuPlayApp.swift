@@ -5,6 +5,7 @@ struct FeiNiuPlayApp: App {
     @StateObject private var nasViewModel = AppViewModel()
     @StateObject private var triPickViewModel = TriPickViewModel()
     @StateObject private var galleryStore = GalleryLibraryStore()
+    @StateObject private var reelDeckViewModel = ReelDeckViewModel()
     @Environment(\.scenePhase) private var scenePhase
 
     @AppStorage("feiniu_active_mode_v2") private var activeModeRaw: String = FeiNiuAppMode.gallery.rawValue
@@ -26,6 +27,7 @@ struct FeiNiuPlayApp: App {
             .environmentObject(triPickViewModel)
             .environmentObject(triPickViewModel.playerPool)
             .environmentObject(galleryStore)
+            .environmentObject(reelDeckViewModel)
         }
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {

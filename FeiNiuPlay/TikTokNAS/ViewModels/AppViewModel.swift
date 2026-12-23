@@ -35,7 +35,7 @@ final class AppViewModel: ObservableObject {
     @AppStorage("video_aspect_mode") var aspectModeRaw: String = VideoAspectMode.smart.rawValue
     @AppStorage("auto_resume_history") var autoResumeHistory: Bool = true
     @AppStorage("default_shuffle_feed") var defaultShuffleFeed: Bool = true
-    @AppStorage("github_update_repo") var githubUpdateRepo: String = "wnxdzh/FeiNiuPlay-iOS"
+    @AppStorage("github_update_repo") var githubUpdateRepo: String = "wnxdzh/NASPlay-iOS"
     @AppStorage("github_update_token") var githubUpdateToken: String = ""
 
     @Published var selectedTab: MainTab = .feed
@@ -293,9 +293,21 @@ final class AppViewModel: ObservableObject {
                 showToast("删除未成功")
                 return false
             }
+            let deletedWasActive = (activeVideoID == video.id)
+            var nextVideoID: Int?
+            if deletedWasActive, let currentIdx = displayedVideos.firstIndex(where: { $0.id == video.id }) {
+                if currentIdx + 1 < displayedVideos.count {
+                    nextVideoID = displayedVideos[currentIdx + 1].id
+                } else if currentIdx - 1 >= 0 {
+                    nextVideoID = displayedVideos[currentIdx - 1].id
+                }
+            }
             allVideos.removeAll { $0.id == video.id }
             favoriteIDs.remove(video.id)
             shuffledOrderIDs.removeAll { $0 == video.id }
+            if deletedWasActive {
+                activeVideoID = nextVideoID
+            }
             rebuildDisplayedVideos(preserveActive: true)
             showToast("已从 NAS 删除该视频")
             return true

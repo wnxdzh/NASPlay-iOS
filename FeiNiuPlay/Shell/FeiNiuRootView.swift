@@ -4,6 +4,7 @@ enum FeiNiuAppMode: String, CaseIterable, Identifiable {
     case gallery
     case tiktoknas
     case tripick
+    case reeldeck
 
     var id: String { rawValue }
 
@@ -12,6 +13,7 @@ enum FeiNiuAppMode: String, CaseIterable, Identifiable {
         case .gallery: return "本地图库"
         case .tiktoknas: return "NAS片库"
         case .tripick: return "TriPick"
+        case .reeldeck: return "ReelDeck"
         }
     }
 
@@ -20,6 +22,7 @@ enum FeiNiuAppMode: String, CaseIterable, Identifiable {
         case .gallery: return "photo.stack.fill"
         case .tiktoknas: return "play.rectangle.on.rectangle.fill"
         case .tripick: return "sparkles.tv.fill"
+        case .reeldeck: return "play.square.stack.fill"
         }
     }
 }
@@ -46,6 +49,8 @@ enum FeiNiuChromePolicy {
             if triPickHasPresentation { return false }
             if triPickTab == .settings { return true }
             return triPickChromeVisible
+        case .reeldeck:
+            return false // ReelDeckRootView provides its own native toolbar sidebar button
         }
     }
 
@@ -71,6 +76,7 @@ struct FeiNiuRootView: View {
     @EnvironmentObject private var triPickViewModel: TriPickViewModel
     @EnvironmentObject private var triPickPlayerPool: TriPickPlayerPool
     @EnvironmentObject private var galleryStore: GalleryLibraryStore
+    @EnvironmentObject private var reelDeckViewModel: ReelDeckViewModel
 
     @State private var sidebarOpen = false
     @State private var quickSwitchOpen = false
@@ -89,6 +95,8 @@ struct FeiNiuRootView: View {
             return true
         case .tripick:
             return triPickViewModel.presentedSession == nil
+        case .reeldeck:
+            return reelDeckViewModel.activeSession == nil
         }
     }
 
@@ -126,6 +134,8 @@ struct FeiNiuRootView: View {
             return nasViewModel.selectedTab != .feed
         case .tripick:
             return triPickViewModel.presentedSession == nil
+        case .reeldeck:
+            return reelDeckViewModel.activeSession == nil
         }
     }
 
@@ -327,6 +337,9 @@ struct FeiNiuRootView: View {
         case .tripick:
             TriPickRootView()
                 .preferredColorScheme(.dark)
+        case .reeldeck:
+            ReelDeckRootView(onOpenSidebar: openSidebar)
+                .preferredColorScheme(.dark)
         }
     }
 
@@ -380,6 +393,9 @@ struct FeiNiuRootView: View {
         case .tripick:
             nasPlayerPool.setFeedVisible(false)
             triPickPlayerPool.setVisible(triPickViewModel.presentedSession != nil)
+        case .reeldeck:
+            nasPlayerPool.setFeedVisible(false)
+            triPickPlayerPool.tearDownAll()
         }
     }
 

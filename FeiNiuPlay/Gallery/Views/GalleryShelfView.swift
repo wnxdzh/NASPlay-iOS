@@ -165,6 +165,7 @@ struct GalleryShelfView: View {
                     videoQuickCard(mode: .tiktoknas, subtitle: "飞牛本地短视频")
                     videoQuickCard(mode: .tripick, subtitle: "瀑布流与缓存")
                 }
+                videoQuickCard(mode: .reeldeck, subtitle: "作者影库 · 批量删除 · 续看")
 
                 Text("本地图库 / 漫画")
                     .font(.caption.weight(.semibold))

@@ -56,6 +56,7 @@ struct FeiNiuSidebarDrawer: View {
 
                         videoRow(mode: .tiktoknas, subtitle: "NAS 本地短视频")
                         videoRow(mode: .tripick, subtitle: "瀑布流与缓存")
+                        videoRow(mode: .reeldeck, subtitle: "作者影库与续看")
                     }
 
                     // Image / Comic Modules

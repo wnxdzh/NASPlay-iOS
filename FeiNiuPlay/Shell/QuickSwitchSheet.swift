@@ -87,6 +87,7 @@ struct QuickSwitchBottomSheet: View {
                         videoTile(mode: .tiktoknas, subtitle: "NAS 本地短视频")
                         videoTile(mode: .tripick, subtitle: "瀑布流与缓存")
                     }
+                    videoTile(mode: .reeldeck, subtitle: "作者影库 · 批量管理 · 续看")
                 }
 
                 // Row 2: Local Gallery / Comic Plugins

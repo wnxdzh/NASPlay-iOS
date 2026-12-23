@@ -258,4 +258,71 @@ final class FeiNiuPlayTests: XCTestCase {
         )
         XCTAssertGreaterThan(oneHandedTarget, 45.0)
     }
+
+    @MainActor
+    func testReelDeckSortingAndDefaults() {
+        XCTAssertEqual(ReelDeckDefaults.defaultBaseURL, "http://192.168.1.100:3000")
+        XCTAssertEqual(ReelDeckFormatters.normalizeBaseURL("192.168.1.50:3000/"), "http://192.168.1.50:3000")
+
+        let newer = ReelDeckVideo(
+            id: "v1",
+            authorId: "a1",
+            authorName: "Author",
+            libraryId: "l1",
+            libraryName: "Lib",
+            filename: "2026.11.22 Demo.mp4",
+            title: "2026.11.22 Demo",
+            dateLabel: "2026.11.22",
+            dateSortKey: 20261122,
+            folderPath: "",
+            streamUrl: "/api/stream?id=v1",
+            posterUrl: "/api/thumb?id=v1",
+            sizeBytes: 1000,
+            mtimeMs: 1000
+        )
+        let olderShortYear = ReelDeckVideo(
+            id: "v2",
+            authorId: "a1",
+            authorName: "Author",
+            libraryId: "l1",
+            libraryName: "Lib",
+            filename: "24.07 Demo.mp4",
+            title: "24.07 Demo",
+            dateLabel: nil,
+            dateSortKey: 0,
+            folderPath: "",
+            streamUrl: "/api/stream?id=v2",
+            posterUrl: "/api/thumb?id=v2",
+            sizeBytes: 1000,
+            mtimeMs: 2000
+        )
+        XCTAssertEqual(olderShortYear.effectiveSortKey, 20240700)
+        XCTAssertGreaterThan(newer.effectiveSortKey, olderShortYear.effectiveSortKey)
+
+        let vm = ReelDeckViewModel()
+        let author = ReelDeckAuthor(
+            id: "a1",
+            name: "Author",
+            libraryId: "l1",
+            libraryName: "Lib",
+            coverUrl: nil,
+            videoCount: 2,
+            latestDate: "2026.11.22",
+            flatVideos: [olderShortYear, newer]
+        )
+        XCTAssertEqual(vm.sortedVideos(for: author).map(\.id), ["v1", "v2"])
+
+        XCTAssertFalse(
+            FeiNiuChromePolicy.shouldShowTopSwitcher(
+                mode: .reeldeck,
+                nasTab: .feed,
+                nasFeedHasVideos: false,
+                nasOverlayVisible: false,
+                nasUserPaused: false,
+                triPickTab: .explore,
+                triPickChromeVisible: true,
+                triPickHasPresentation: false
+            )
+        )
+    }
 }

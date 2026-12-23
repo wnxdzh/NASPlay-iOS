@@ -86,6 +86,8 @@ struct GalleryReaderView: View {
                         ))
                 } else {
                     readerStage(payload)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .ignoresSafeArea(.all)
 
                     if hudVisible {
                         VStack(spacing: 0) {
@@ -114,7 +116,7 @@ struct GalleryReaderView: View {
                 .allowsHitTesting(false)
             }
         }
-        .statusBarHidden(!hudVisible)
+        .preferredColorScheme(.dark)
         .rightEdgeSwipeBack(isEnabled: !isManaging, idleHint: "左滑退出阅读", releaseHint: "松手返回") {
             dismiss()
         }

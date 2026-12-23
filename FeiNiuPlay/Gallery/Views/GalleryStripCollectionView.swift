@@ -100,7 +100,7 @@ struct GalleryStripCollectionView: UIViewRepresentable {
         var didScrollInitial = false
         var lastJumpToken: Int = -1
         private var lastReportedIndex: Int = -1
-        private var lastScrollReportTime: CFTimeInterval = 0
+        private var pendingLayoutInvalidation = false
         private var activePrefetchTasks: [IndexPath: Task<Void, Never>] = [:]
 
         init(parent: GalleryStripCollectionView) {
@@ -130,10 +130,15 @@ struct GalleryStripCollectionView: UIViewRepresentable {
                 url: img.imageURL,
                 authHeaders: parent.authHeaders,
                 dateBadge: dateBadge
-            ) { [weak collectionView] in
-                guard let collectionView else { return }
-                // Update item height cleanly without reloading or blinking already-rendered cells
-                collectionView.collectionViewLayout.invalidateLayout()
+            ) { [weak self, weak collectionView] in
+                guard let self, let collectionView else { return }
+                if collectionView.isDragging || collectionView.isDecelerating {
+                    self.pendingLayoutInvalidation = true
+                } else {
+                    UIView.performWithoutAnimation {
+                        collectionView.collectionViewLayout.invalidateLayout()
+                    }
+                }
             }
             return cell
         }
@@ -179,19 +184,31 @@ struct GalleryStripCollectionView: UIViewRepresentable {
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            let now = CACurrentMediaTime()
-            guard now - lastScrollReportTime >= 0.25 else { return }
-            lastScrollReportTime = now
-            reportTopVisibleIndex()
+            // Intentionally avoid firing SwiftUI state updates mid-scroll so 120Hz ProMotion stays locked.
         }
 
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            flushPendingLayoutIfNeeded()
             reportTopVisibleIndex()
         }
 
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
             if !decelerate {
+                flushPendingLayoutIfNeeded()
                 reportTopVisibleIndex()
+            }
+        }
+
+        func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+            flushPendingLayoutIfNeeded()
+            reportTopVisibleIndex()
+        }
+
+        private func flushPendingLayoutIfNeeded() {
+            guard pendingLayoutInvalidation, let cv = collectionView else { return }
+            pendingLayoutInvalidation = false
+            UIView.performWithoutAnimation {
+                cv.collectionViewLayout.invalidateLayout()
             }
         }
 
