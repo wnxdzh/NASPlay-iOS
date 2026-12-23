@@ -1,0 +1,12 @@
+# ios-ci-workflows 配置，说明见 https://github.com/wenjinliuu/ios-ci-workflows/blob/main/docs/config.md
+workdir: .
+project: FeiNiuPlay.xcodeproj
+scheme: FeiNiuPlay
+bundle_id: com.wnxdzh.feiniuplay
+display_name: FeiNiuPlay
+generate_command: xcodegen generate
+
+toolchain:
+  xcode: '26.6'
+  simulator: iPhone 17 Pro
+  ios: '26.4'
