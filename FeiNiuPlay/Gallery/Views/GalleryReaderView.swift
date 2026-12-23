@@ -50,6 +50,22 @@ struct GalleryReaderView: View {
         return imgs[currentIndex]
     }
 
+    private var windowSafeTop: CGFloat {
+        let inset = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }?.safeAreaInsets.top ?? 0
+        return inset > 20 ? inset : 56
+    }
+
+    private var windowSafeBottom: CGFloat {
+        let inset = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }?.safeAreaInsets.bottom ?? 0
+        return max(12, inset)
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -348,7 +364,8 @@ struct GalleryReaderView: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.top, windowSafeTop + 6)
+        .padding(.bottom, 12)
         .background(.ultraThinMaterial)
     }
 
@@ -439,7 +456,8 @@ struct GalleryReaderView: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, windowSafeBottom + 6)
         .background(.ultraThinMaterial)
     }
 
@@ -459,7 +477,8 @@ struct GalleryReaderView: View {
                 .foregroundStyle(.cyan)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.top, windowSafeTop + 8)
+            .padding(.bottom, 12)
             .background(.ultraThinMaterial)
 
             ScrollViewReader { proxy in
@@ -569,7 +588,8 @@ struct GalleryReaderView: View {
                 .disabled(selectedIds.isEmpty)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            .padding(.bottom, windowSafeBottom + 8)
             .background(.ultraThinMaterial)
         }
         .background(Color.black.ignoresSafeArea())

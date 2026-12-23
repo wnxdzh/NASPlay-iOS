@@ -13,14 +13,14 @@ struct RightEdgeSwitchHandle: View {
                 .fill(.ultraThinMaterial)
                 .overlay(
                     Capsule()
-                        .fill(Color.white.opacity(dimmed ? 0.28 : 0.56))
+                        .fill(Color.white.opacity(dimmed ? 0.12 : 0.22))
                 )
                 .overlay(
                     Capsule()
-                        .strokeBorder(Color.white.opacity(dimmed ? 0.28 : 0.68), lineWidth: 0.6)
+                        .strokeBorder(Color.white.opacity(dimmed ? 0.18 : 0.30), lineWidth: 0.5)
                 )
-                .frame(width: 5, height: 54)
-                .shadow(color: .black.opacity(0.28), radius: 5, x: -1, y: 0)
+                .frame(width: 4, height: 48)
+                .shadow(color: .black.opacity(0.18), radius: 3, x: -1, y: 0)
                 .padding(.trailing, 3)
         }
         .frame(width: 30, height: 88)
