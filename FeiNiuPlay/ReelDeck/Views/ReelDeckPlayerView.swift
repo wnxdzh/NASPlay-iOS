@@ -13,97 +13,13 @@ struct ReelDeckPlayerView: View {
     @State private var baseRate: Float = 1.0
     @State private var isSpeedBoost = false
     @State private var deleteTarget: ReelDeckVideo?
+    @State private var showDeleteAlert = false
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-
-            GeometryReader { geo in
-                ScrollView(.vertical) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(session.videos) { video in
-                            pageView(for: video, size: geo.size)
-                        }
-                    }
-                    .scrollTargetLayout()
-                }
-                .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $activeVideoID)
-            }
-            .ignoresSafeArea()
-
-            // Top Dynamic-Island-safe controls
-            VStack(spacing: 8) {
-                if hudVisible {
-                    HStack(spacing: 10) {
-                        Button { dismiss() } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 36, height: 36)
-                                .background(.ultraThinMaterial, in: Circle())
-                        }
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(session.author.name)
-                                .font(.subheadline.bold())
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            if let idx = session.videos.firstIndex(where: { $0.id == activeVideoID }) {
-                                Text("\(idx + 1) / \(session.videos.count)")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.white.opacity(0.72))
-                            }
-                        }
-
-                        Spacer()
-
-                        Menu {
-                            ForEach(VideoScrubMath.speedRateOptions, id: \.rate) { opt in
-                                Button {
-                                    longPressRate = opt.rate
-                                    VideoScrubMath.saveLongPressRate(opt.rate)
-                                } label: {
-                                    HStack {
-                                        Text("长按 \(opt.label) 倍速")
-                                        if longPressRate == opt.rate { Image(systemName: "checkmark") }
-                                    }
-                                }
-                            }
-                        } label: {
-                            Label("\(Int(longPressRate))× 长按", systemImage: "forward.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 7)
-                                .background(.ultraThinMaterial, in: Capsule())
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 54)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-
-                if isSpeedBoost {
-                    HStack(spacing: 6) {
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 11, weight: .bold))
-                        Text("\(Int(longPressRate)).0× 倍速快进中")
-                            .font(.system(size: 12, weight: .bold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .padding(.top, hudVisible ? 2 : 58)
-                    .transition(.scale.combined(with: .opacity))
-                }
-
-                Spacer()
-            }
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(hudVisible)
+            pagingFeedView
+            topHUDView
         }
         .preferredColorScheme(.dark)
         .rightEdgeSwipeBack(isEnabled: true, idleHint: "左滑回作者", releaseHint: "松手返回") {
@@ -112,10 +28,7 @@ struct ReelDeckPlayerView: View {
         .onAppear {
             activeVideoID = session.initialVideoID
         }
-        .alert("确认删除该视频？", isPresented: Binding(
-            get: { deleteTarget != nil },
-            set: { if !$0 { deleteTarget = nil } }
-        )) {
+        .alert("确认删除该视频？", isPresented: $showDeleteAlert) {
             Button("取消", role: .cancel) { deleteTarget = nil }
             Button("永久删除", role: .destructive) {
                 if let target = deleteTarget {
@@ -126,6 +39,96 @@ struct ReelDeckPlayerView: View {
         } message: {
             Text("删除后将从 NAS 硬盘永久移除，无法恢复。")
         }
+    }
+
+    private var pagingFeedView: some View {
+        GeometryReader { geo in
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
+                    ForEach(session.videos) { video in
+                        pageView(for: video, size: geo.size)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $activeVideoID)
+        }
+        .ignoresSafeArea()
+    }
+
+    private var topHUDView: some View {
+        VStack(spacing: 8) {
+            if hudVisible {
+                HStack(spacing: 10) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(session.author.name)
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        if let idx = session.videos.firstIndex(where: { $0.id == activeVideoID }) {
+                            Text("\(idx + 1) / \(session.videos.count)")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.72))
+                        }
+                    }
+
+                    Spacer()
+
+                    Menu {
+                        ForEach(VideoScrubMath.speedRateOptions, id: \.rate) { opt in
+                            Button {
+                                longPressRate = opt.rate
+                                VideoScrubMath.saveLongPressRate(opt.rate)
+                            } label: {
+                                HStack {
+                                    Text("长按 \(opt.label) 倍速")
+                                    if longPressRate == opt.rate { Image(systemName: "checkmark") }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("\(Int(longPressRate))× 长按", systemImage: "forward.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 54)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            if isSpeedBoost {
+                HStack(spacing: 6) {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text("\(Int(longPressRate)).0× 倍速快进中")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(.ultraThinMaterial, in: Capsule())
+                .padding(.top, hudVisible ? 2 : 58)
+                .transition(.scale.combined(with: .opacity))
+            }
+
+            Spacer()
+        }
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(hudVisible)
     }
 
     @ViewBuilder
@@ -148,6 +151,7 @@ struct ReelDeckPlayerView: View {
             },
             onRequestDelete: {
                 deleteTarget = video
+                showDeleteAlert = true
             },
             onChangeBaseRate: { r in
                 baseRate = r
