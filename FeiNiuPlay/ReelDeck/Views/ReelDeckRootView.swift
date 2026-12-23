@@ -198,7 +198,7 @@ struct ReelDeckRootView: View {
             Color.clear
                 .aspectRatio(0.78, contentMode: .fit)
                 .overlay {
-                    GalleryAsyncThumbImage(url: coverURL, authHeaders: [:])
+                    GalleryThumbView(url: coverURL, authHeaders: [:], aspectRatio: 0.78)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(alignment: .topTrailing) {

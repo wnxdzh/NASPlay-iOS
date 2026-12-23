@@ -22,34 +22,7 @@ struct ReelDeckPlayerView: View {
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
                         ForEach(session.videos) { video in
-                            ReelDeckVideoPage(
-                                video: video,
-                                isActive: activeVideoID == video.id,
-                                initialSeekSeconds: video.id == session.initialVideoID ? session.initialSeekSeconds : 0,
-                                baseURL: viewModel.baseURL,
-                                isFavorite: viewModel.favoriteIDs.contains(video.id),
-                                hudVisible: hudVisible,
-                                baseRate: baseRate,
-                                longPressRate: longPressRate,
-                                isSpeedBoost: $isSpeedBoost,
-                                onToggleHUD: {
-                                    withAnimation(.easeInOut(duration: 0.2)) { hudVisible.toggle() }
-                                },
-                                onToggleFavorite: {
-                                    Task { await viewModel.toggleFavorite(video.id) }
-                                },
-                                onRequestDelete: {
-                                    deleteTarget = video
-                                },
-                                onChangeBaseRate: { r in
-                                    baseRate = r
-                                },
-                                onReportProgress: { secs, dur in
-                                    viewModel.recordProgress(videoId: video.id, time: secs, duration: dur)
-                                }
-                            )
-                            .frame(width: geo.size.width, height: geo.size.height)
-                            .id(video.id)
+                            pageView(for: video, size: geo.size)
                         }
                     }
                     .scrollTargetLayout()
@@ -154,6 +127,38 @@ struct ReelDeckPlayerView: View {
             Text("删除后将从 NAS 硬盘永久移除，无法恢复。")
         }
     }
+
+    @ViewBuilder
+    private func pageView(for video: ReelDeckVideo, size: CGSize) -> some View {
+        ReelDeckVideoPage(
+            video: video,
+            isActive: activeVideoID == video.id,
+            initialSeekSeconds: video.id == session.initialVideoID ? session.initialSeekSeconds : 0,
+            baseURL: viewModel.baseURL,
+            isFavorite: viewModel.favoriteIDs.contains(video.id),
+            hudVisible: hudVisible,
+            baseRate: baseRate,
+            longPressRate: longPressRate,
+            isSpeedBoost: $isSpeedBoost,
+            onToggleHUD: {
+                withAnimation(.easeInOut(duration: 0.2)) { hudVisible.toggle() }
+            },
+            onToggleFavorite: {
+                Task { await viewModel.toggleFavorite(video.id) }
+            },
+            onRequestDelete: {
+                deleteTarget = video
+            },
+            onChangeBaseRate: { r in
+                baseRate = r
+            },
+            onReportProgress: { secs, dur in
+                viewModel.recordProgress(videoId: video.id, time: secs, duration: dur)
+            }
+        )
+        .frame(width: size.width, height: size.height)
+        .id(video.id)
+    }
 }
 
 private struct ReelDeckVideoPage: View {
@@ -204,11 +209,12 @@ private struct ReelDeckVideoPage: View {
                 Color.black.ignoresSafeArea()
             }
 
-            HorizontalScrubGestureOverlay(
+            VideoStageGestureOverlay(
                 isActive: isActive,
                 canScrub: duration > 0,
-                onCenterSingleTap: onToggleHUD,
-                onDoubleTap: {
+                isOverlayVisible: hudVisible,
+                onSingleTap: onToggleHUD,
+                onDoubleTap: { _, _ in
                     onToggleFavorite()
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 },
@@ -242,14 +248,15 @@ private struct ReelDeckVideoPage: View {
                         player?.rate = isSpeedBoost ? longPressRate : baseRate
                     }
                 },
-                onLongPressBegan: {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    isSpeedBoost = true
-                    if !isPaused { player?.rate = longPressRate }
-                },
-                onLongPressEnded: {
-                    isSpeedBoost = false
-                    if !isPaused { player?.rate = baseRate }
+                onLongPressChanged: { active in
+                    if active {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        isSpeedBoost = true
+                        if !isPaused { player?.rate = longPressRate }
+                    } else {
+                        isSpeedBoost = false
+                        if !isPaused { player?.rate = baseRate }
+                    }
                 }
             )
             .ignoresSafeArea()

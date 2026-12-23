@@ -123,9 +123,10 @@ struct ReelDeckAuthorDetailView: View {
                 Color.clear
                     .frame(width: 92, height: 118)
                     .overlay {
-                        GalleryAsyncThumbImage(
+                        GalleryThumbView(
                             url: ReelDeckFormatters.resolveURL(baseURL: viewModel.baseURL, path: liveAuthor.coverUrl),
-                            authHeaders: [:]
+                            authHeaders: [:],
+                            aspectRatio: 92.0 / 118.0
                         )
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -211,7 +212,7 @@ struct ReelDeckAuthorDetailView: View {
                 Color.clear
                     .aspectRatio(0.75, contentMode: .fit)
                     .overlay {
-                        GalleryAsyncThumbImage(url: thumbURL, authHeaders: [:])
+                        GalleryThumbView(url: thumbURL, authHeaders: [:], aspectRatio: 0.75)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(alignment: .topTrailing) {
