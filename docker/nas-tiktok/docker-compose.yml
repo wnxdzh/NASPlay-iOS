@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  backend:
+    build: ./backend
+    image: tiktoknas-backend:latest
+    container_name: tiktoknas-backend
+    ports:
+      - "18080:8080"
+    volumes:
+      # 飞牛 NAS 视频目录（主机路径:容器路径，读写——支持删除视频）
+      - /path/to/videos:/videos:rw
+      # 数据库、封面、HLS 缓存 — 持久化存储
+      - tiktoknas_data:/data
+    environment:
+      - APP_VIDEO_DIR=/videos
+      - APP_COVER_DIR=/data/covers
+      - APP_HLS_DIR=/data/hls
+      - SPRING_DATASOURCE_URL=jdbc:sqlite:/data/tiktoknas.db
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/videos"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build: ./frontend
+    image: tiktoknas-frontend:latest
+    container_name: tiktoknas-frontend
+    ports:
+      - "13000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  tiktoknas_data:
+
+# ──────────────────────────────────────────────────────────────
+# 飞牛 fnOS 部署说明（已改造为从源码构建，无需预编译镜像）
+#
+# 视频目录当前为: /path/to/videos
+# 如需修改，改上面 backend.volumes 里 :/videos:ro 左边的路径即可
+#
+# 一键部署: bash install.sh
+# 或手动:   docker compose up -d --build
+#
+# 访问地址: http://192.168.1.100:13000
+# 后端 API: http://192.168.1.100:18080
+# ──────────────────────────────────────────────────────────────

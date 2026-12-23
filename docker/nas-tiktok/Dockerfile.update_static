@@ -1,0 +1,4 @@
+FROM tiktoknas:latest
+RUN rm -rf /app/static
+COPY static /app/static
+ENV SPRING_WEB_RESOURCES_STATIC_LOCATIONS=file:/app/static/

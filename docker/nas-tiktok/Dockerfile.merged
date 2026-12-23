@@ -1,0 +1,7 @@
+# 前后端合并为单容器（离线版）
+# 直接复用 NAS 上已构建好的后端镜像，把前端打包产物放进 /app/static，
+# 由 Spring Boot 的静态资源目录提供页面，API / HLS 仍由同一个进程提供。
+FROM tiktoknas-backend:latest
+COPY static /app/static
+ENV SPRING_WEB_RESOURCES_STATIC_LOCATIONS=file:/app/static/
+EXPOSE 8080

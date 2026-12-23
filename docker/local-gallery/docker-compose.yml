@@ -1,0 +1,13 @@
+services:
+  local-gallery:
+    build: .
+    container_name: local-gallery
+    restart: unless-stopped
+    ports:
+      - "5010:5010"
+    environment:
+      - GALLERY_NAME=本地画廊
+      - PORT=5010
+    volumes:
+      - /path/to/your/images:/library:rw
+      - ./cache:/cache

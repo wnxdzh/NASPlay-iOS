@@ -1,0 +1,42 @@
+services:
+  backend:
+    image: tiktoknas:latest
+    container_name: tiktoknas-backend
+    expose:
+      - "8080"
+    volumes:
+      - /path/to/videos:/videos:rw
+      - tiktoknas_data:/data
+    environment:
+      - SPRING_JPA_OPEN_IN_VIEW=false
+      - APP_VIDEO_DIR=/videos
+      - APP_COVER_DIR=/data/covers
+      - APP_HLS_DIR=/data/hls
+      - SPRING_DATASOURCE_URL=jdbc:sqlite:/data/tiktoknas.db
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/videos"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  app:
+    image: tiktoknas-frontend:latest
+    container_name: tiktoknas
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    ports:
+      - "13000:80"
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html:ro
+      - ./nginx.main.conf:/etc/nginx/nginx.conf:ro
+      - /path/to/videos:/videos:ro
+      - tiktoknas_data:/data:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  tiktoknas_data:
+    external: true
+    name: tiktok_for_nas_tiktoknas_data

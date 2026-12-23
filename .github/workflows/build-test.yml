@@ -2,9 +2,9 @@ name: Build & Test
 
 on:
   push:
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths-ignore: ['**/*.md', 'docs/**', 'docker/**']
   pull_request:
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths-ignore: ['**/*.md', 'docs/**', 'docker/**']
   workflow_dispatch:
     inputs:
       suite:

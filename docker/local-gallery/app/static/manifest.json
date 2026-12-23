@@ -1,0 +1,8 @@
+{
+  "name": "本地画廊",
+  "short_name": "本地画廊",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07080b",
+  "theme_color": "#07080b"
+}

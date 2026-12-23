@@ -1,10 +1,18 @@
-# NASPlay (iOS)
+# NASPlay-iOS (iOS 客户端 + NAS 配套 Docker 一体化仓库)
 
-一款专为本地 NAS 私人媒体库打造的原生 SwiftUI iOS 客户端，将**刷本地短视频**与**浏览本地图片/漫画图库**聚合在同一个应用内。
+一套专为本地 NAS 私人媒体库打造的**一体化开源方案**，包含：
+- **iOS 原生客户端（`FeiNiuPlay/`）**：聚合刷本地短视频与浏览本地图片/漫画图库
+- **本地画廊 Docker（`docker/local-gallery/`）**：按画师封面 / 年份分卷 / 日期倒序组织本地散图
+- **本地短视频 Docker（`docker/nas-tiktok/`）**：抖音风格竖屏刷本地/SMB 视频服务
+
+## 仓库目录结构
+- `FeiNiuPlay/`：SwiftUI + UIKit 120Hz 原生 iOS 客户端源码
+- `docker/local-gallery/`：Python + Pillow 轻量级本地画廊服务（端口 `5010`）
+- `docker/nas-tiktok/`：Spring Boot + Vue3 + Nginx 本地短视频服务（端口 `13000`）
 
 ## 主要功能
 
-### 1. 刷本地短视频（配套 `nas-tiktok-docker`）
+### 1. 刷本地短视频（配套 `docker/nas-tiktok`）
 - 竖屏上下滑切换本地 NAS 视频，支持原生 `AVPlayerLayer` 硬解与邻近视频预加载
 - 单手横向滑动按比例精准快进、顶部灵动岛下方实时进度胶囊、长按 `2× / 3× / 4×` 倍速快进
 - 收藏、文件夹分类筛选、随机乱序、播放统计与去重管理
