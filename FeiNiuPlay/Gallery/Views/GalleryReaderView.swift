@@ -23,8 +23,9 @@ struct GalleryReaderView: View {
     @State private var errorMsg: String?
     @State private var showDeleteAlert = false
     @State private var isManaging = false
-    @State private var isPressingForManage = false
     @State private var selectedIds: Set<String> = []
+    @State private var jumpToken: Int = 0
+    @State private var jumpTargetIndex: Int = 0
     @State private var seamlessStrip: Bool = UserDefaults.standard.object(forKey: "feiniu_gallery_seamless") as? Bool ?? true
     @State private var showDateDividers: Bool = UserDefaults.standard.object(forKey: "feiniu_gallery_dates") as? Bool ?? false
     @State private var zoomScale: CGFloat = 1.0
@@ -85,26 +86,8 @@ struct GalleryReaderView: View {
                         ))
                 } else {
                     readerStage(payload)
-                        .scaleEffect(isPressingForManage ? 0.972 : 1.0)
-                        .animation(.easeOut(duration: 0.16), value: isPressingForManage)
 
-                    if isPressingForManage && context.source.kind == .localGallery {
-                        VStack {
-                            Label("松手前震动提示后进入管理…", systemImage: "hand.tap.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .overlay(Capsule().stroke(.white.opacity(0.28), lineWidth: 0.8))
-                                .padding(.top, 54)
-                            Spacer()
-                        }
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                    }
-
-                    if hudVisible && !isPressingForManage {
+                    if hudVisible {
                         VStack(spacing: 0) {
                             topHud(payload)
                             Spacer()
@@ -162,80 +145,30 @@ struct GalleryReaderView: View {
     }
 
     private func stripStage(_ payload: GalleryReaderPayload) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: seamlessStrip ? 0 : 4) {
-                    ForEach(Array(payload.images.enumerated()), id: \.element.id) { idx, img in
-                        if showDateDividers && (idx == 0 || (img.dateLabel != nil && img.dateLabel != payload.images[idx - 1].dateLabel)) {
-                            if let d = img.dateLabel {
-                                HStack {
-                                    Text(d)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.cyan)
-                                    Rectangle()
-                                        .fill(.white.opacity(0.12))
-                                        .frame(height: 1)
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.top, 12)
-                                .padding(.bottom, 4)
-                            }
-                        }
-                        GalleryMemoryPageView(url: img.imageURL, authHeaders: authHeaders, contentMode: .fit)
-                            .id(idx)
-                            .onAppear {
-                                updateIndex(idx, payload: payload)
-                            }
-                    }
-
-                    if let nextVol = payload.nextVolume {
-                        Button {
-                            Task { await loadVolume(nextVol, targetIndex: 0, toast: "已进入下一卷 · \(nextVol.name)") }
-                        } label: {
-                            VStack(spacing: 6) {
-                                Text("本卷已浏览完毕")
-                                    .font(.headline)
-                                Text("点击无缝进入下一卷：\(nextVol.name)（\(nextVol.imageCount) 张）")
-                                    .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.72))
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 22)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.2), lineWidth: 1))
-                            .padding(20)
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Text("已是最后一卷")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.5))
-                            .padding(.vertical, 36)
-                    }
-                }
-                .padding(.top, seamlessStrip ? 0 : 56)
-                .padding(.bottom, 120)
-            }
-            .onTapGesture {
+        GalleryStripCollectionView(
+            volumeID: payload.volume.id,
+            images: payload.images,
+            authHeaders: authHeaders,
+            seamlessStrip: seamlessStrip,
+            showDateDividers: showDateDividers,
+            nextVolume: payload.nextVolume,
+            initialIndex: currentIndex,
+            jumpRequest: jumpToken > 0 ? (jumpTargetIndex, jumpToken) : nil,
+            onVisibleIndexChanged: { idx in
+                updateIndex(idx, payload: payload, shouldPrefetch: false)
+            },
+            onSingleTap: {
                 withAnimation(.easeInOut(duration: 0.18)) { hudVisible.toggle() }
-            }
-            .onLongPressGesture(minimumDuration: 0.42, maximumDistance: 24) {
+            },
+            onLongPressManage: { idx in
+                currentIndex = idx
                 enterManageMode()
-            } onPressingChanged: { pressing in
-                if context.source.kind == .localGallery {
-                    withAnimation(.easeOut(duration: 0.16)) {
-                        isPressingForManage = pressing
-                    }
-                }
+            },
+            onNextVolume: { nv in
+                Task { await loadVolume(nv, targetIndex: 0, toast: "已进入下一卷 · \(nv.name)") }
             }
-            .onAppear {
-                if currentIndex > 0 && currentIndex < payload.images.count {
-                    DispatchQueue.main.async {
-                        proxy.scrollTo(currentIndex, anchor: .top)
-                    }
-                }
-            }
-        }
+        )
+        .ignoresSafeArea()
     }
 
     private func pagedStage(_ payload: GalleryReaderPayload, isRTL: Bool) -> some View {
@@ -303,12 +236,6 @@ struct GalleryReaderView: View {
             }
             .onLongPressGesture(minimumDuration: 0.42, maximumDistance: 24) {
                 enterManageMode()
-            } onPressingChanged: { pressing in
-                if context.source.kind == .localGallery {
-                    withAnimation(.easeOut(duration: 0.16)) {
-                        isPressingForManage = pressing
-                    }
-                }
             }
         }
         .ignoresSafeArea()
@@ -464,6 +391,10 @@ struct GalleryReaderView: View {
                         set: { val in
                             let idx = max(0, min(Int(val) - 1, max(0, payload.images.count - 1)))
                             updateIndex(idx, payload: payload)
+                            if mode == .strip {
+                                jumpTargetIndex = idx
+                                jumpToken += 1
+                            }
                         }
                     ),
                     in: 1...Double(max(1, payload.images.count)),
@@ -635,7 +566,6 @@ struct GalleryReaderView: View {
 
     private func enterManageMode() {
         guard context.source.kind == .localGallery, !isManaging else { return }
-        isPressingForManage = false
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         selectedIds.removeAll()
         if let cur = currentImage {
@@ -670,7 +600,7 @@ struct GalleryReaderView: View {
         }
     }
 
-    private func updateIndex(_ idx: Int, payload: GalleryReaderPayload) {
+    private func updateIndex(_ idx: Int, payload: GalleryReaderPayload, shouldPrefetch: Bool = true) {
         let clamped = max(0, min(idx, max(0, payload.images.count - 1)))
         currentIndex = clamped
         store.saveProgress(
@@ -685,7 +615,9 @@ struct GalleryReaderView: View {
                 updatedAt: Date().timeIntervalSince1970
             )
         )
-        prefetchAround(clamped, images: payload.images)
+        if shouldPrefetch {
+            prefetchAround(clamped, images: payload.images)
+        }
     }
 
     private func prefetchAround(_ idx: Int, images: [GalleryImage]) {

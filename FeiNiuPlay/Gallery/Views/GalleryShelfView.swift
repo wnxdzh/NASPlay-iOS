@@ -10,6 +10,7 @@ struct GalleryShelfView: View {
 
     @State private var sortByName = false
     @State private var navBarHidden = false
+    @State private var lastOffsetY: CGFloat = 0
     @State private var readerLaunch: GalleryReaderLaunchContext?
 
     private let twoColumns = [
@@ -112,16 +113,25 @@ struct GalleryShelfView: View {
                         }
                         .padding(12)
                     }
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 12)
-                            .onChanged { val in
-                                if val.translation.height < -18 && !navBarHidden {
-                                    withAnimation(.easeInOut(duration: 0.2)) { navBarHidden = true }
-                                } else if val.translation.height > 18 && navBarHidden {
-                                    withAnimation(.easeInOut(duration: 0.2)) { navBarHidden = false }
-                                }
+                    .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, newY in
+                        let delta = newY - lastOffsetY
+                        if newY <= 8 {
+                            if navBarHidden {
+                                withAnimation(.easeInOut(duration: 0.18)) { navBarHidden = false }
                             }
-                    )
+                            lastOffsetY = newY
+                        } else if delta > 24 {
+                            if !navBarHidden {
+                                withAnimation(.easeInOut(duration: 0.18)) { navBarHidden = true }
+                            }
+                            lastOffsetY = newY
+                        } else if delta < -24 {
+                            if navBarHidden {
+                                withAnimation(.easeInOut(duration: 0.18)) { navBarHidden = false }
+                            }
+                            lastOffsetY = newY
+                        }
+                    }
                 }
             }
             .background {

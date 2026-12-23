@@ -1,10 +1,11 @@
 import Foundation
+import ImageIO
 import UIKit
 
 /// Cover thumbnails use RAM + bounded 1 GB disk cache.
-/// Full-resolution reading pages use PURE RAM (`NSCache`) only — never written to flash storage.
-/// Both pipelines pre-decompress bitmaps off the main thread via `byPreparingForDisplay()`
-/// so 120Hz ProMotion scrolling stays silky smooth with zero main-thread decode hitching.
+/// Full-resolution / strip reading pages use PURE RAM (`NSCache`) only — never written to flash storage.
+/// Strip images are decoded directly to screen-friendly pixel bounds via `CGImageSourceCreateThumbnailAtIndex`
+/// off the main thread so RAM holds 50+ pages at once and 120Hz ProMotion scrolling stays locked at 120fps.
 final class GalleryImagePipeline {
     static let shared = GalleryImagePipeline()
 
@@ -27,11 +28,12 @@ final class GalleryImagePipeline {
     }()
 
     private init() {
-        thumbRamCache.countLimit = 240
-        thumbRamCache.totalCostLimit = 80 * 1024 * 1024
+        thumbRamCache.countLimit = 280
+        thumbRamCache.totalCostLimit = 90 * 1024 * 1024
 
-        pageRamCache.countLimit = 18
-        pageRamCache.totalCostLimit = 280 * 1024 * 1024
+        // ~6-10 MB per 1440px-wide pre-decoded bitmap -> holds 40-60 pages in RAM cleanly
+        pageRamCache.countLimit = 64
+        pageRamCache.totalCostLimit = 320 * 1024 * 1024
 
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
         thumbDiskDir = caches.appendingPathComponent("FeiNiuGalleryThumbs", isDirectory: true)
@@ -48,13 +50,20 @@ final class GalleryImagePipeline {
         return String(format: "%016llx", hash)
     }
 
+    private func pageCacheKey(for url: URL, maxPixelSize: CGFloat?) -> NSString {
+        if let maxPixelSize, maxPixelSize > 0 {
+            return "\(url.absoluteString)#w\(Int(maxPixelSize))" as NSString
+        }
+        return url.absoluteString as NSString
+    }
+
     func cachedThumb(for url: URL?) -> UIImage? {
         guard let url else { return nil }
         return thumbRamCache.object(forKey: cacheKey(for: url) as NSString)
     }
 
-    func cachedPage(for url: URL) -> UIImage? {
-        pageRamCache.object(forKey: url.absoluteString as NSString)
+    func cachedPage(for url: URL, maxPixelSize: CGFloat? = 1440) -> UIImage? {
+        pageRamCache.object(forKey: pageCacheKey(for: url, maxPixelSize: maxPixelSize))
     }
 
     func cachedAspectRatio(for url: URL) -> CGFloat? {
@@ -71,6 +80,23 @@ final class GalleryImagePipeline {
         aspectLock.unlock()
     }
 
+    nonisolated private static func decodeDownsampledImage(data: Data, maxPixelSize: CGFloat?) -> UIImage? {
+        guard let maxPixelSize, maxPixelSize > 0,
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+            return UIImage(data: data)
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        if let cgImg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+            return UIImage(cgImage: cgImg)
+        }
+        return UIImage(data: data)
+    }
+
     func loadThumbnail(url: URL, authHeaders: [String: String]) async -> UIImage? {
         let key = cacheKey(for: url) as NSString
         if let hit = thumbRamCache.object(forKey: key) {
@@ -78,10 +104,11 @@ final class GalleryImagePipeline {
         }
 
         let diskFile = thumbDiskDir.appendingPathComponent("\(key).img")
-        if let diskData = try? Data(contentsOf: diskFile), let raw = UIImage(data: diskData) {
-            let prepared = await raw.byPreparingForDisplay() ?? raw
-            thumbRamCache.setObject(prepared, forKey: key, cost: diskData.count)
-            return prepared
+        if let diskData = try? Data(contentsOf: diskFile) {
+            if let decoded = Self.decodeDownsampledImage(data: diskData, maxPixelSize: 640) {
+                thumbRamCache.setObject(decoded, forKey: key, cost: diskData.count)
+                return decoded
+            }
         }
 
         var req = URLRequest(url: url)
@@ -90,25 +117,25 @@ final class GalleryImagePipeline {
         do {
             let (data, resp) = try await session.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                  let raw = UIImage(data: data) else {
+                  let decoded = Self.decodeDownsampledImage(data: data, maxPixelSize: 640) else {
                 return nil
             }
-            let prepared = await raw.byPreparingForDisplay() ?? raw
-            thumbRamCache.setObject(prepared, forKey: key, cost: data.count)
+            thumbRamCache.setObject(decoded, forKey: key, cost: data.count)
             ioQueue.async { [weak self] in
                 guard let self else { return }
                 try? data.write(to: diskFile, options: .atomic)
                 self.trimThumbDiskIfNeeded()
             }
-            return prepared
+            return decoded
         } catch {
             return nil
         }
     }
 
-    /// Loads and pre-decompresses a full-resolution reading page strictly into RAM (`pageRamCache`).
-    func loadFullPageInMemory(url: URL, authHeaders: [String: String]) async -> UIImage? {
-        let key = url.absoluteString as NSString
+    /// Loads and pre-decompresses a reading page strictly into RAM (`pageRamCache`).
+    /// Pass `maxPixelSize: 1440` for 120Hz strip scrolling, or `nil` for full zoom inspection.
+    func loadFullPageInMemory(url: URL, authHeaders: [String: String], maxPixelSize: CGFloat? = 1440) async -> UIImage? {
+        let key = pageCacheKey(for: url, maxPixelSize: maxPixelSize)
         if let hit = pageRamCache.object(forKey: key) {
             recordAspectRatio(for: url, image: hit)
             return hit
@@ -119,14 +146,19 @@ final class GalleryImagePipeline {
         do {
             let (data, resp) = try await session.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                  let raw = UIImage(data: data) else {
+                  let decoded = Self.decodeDownsampledImage(data: data, maxPixelSize: maxPixelSize) else {
                 return nil
             }
-            let prepared = await raw.byPreparingForDisplay() ?? raw
-            recordAspectRatio(for: url, image: prepared)
-            let cost = Int(prepared.size.width * prepared.size.height * prepared.scale * prepared.scale * 4)
-            pageRamCache.setObject(prepared, forKey: key, cost: max(cost, data.count))
-            return prepared
+            let finalImg: UIImage
+            if maxPixelSize == nil {
+                finalImg = await decoded.byPreparingForDisplay() ?? decoded
+            } else {
+                finalImg = decoded
+            }
+            recordAspectRatio(for: url, image: finalImg)
+            let cost = Int(finalImg.size.width * finalImg.size.height * finalImg.scale * finalImg.scale * 4)
+            pageRamCache.setObject(finalImg, forKey: key, cost: max(cost, 1024))
+            return finalImg
         } catch {
             return nil
         }

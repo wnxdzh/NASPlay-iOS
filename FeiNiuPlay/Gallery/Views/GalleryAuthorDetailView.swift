@@ -12,6 +12,7 @@ struct GalleryAuthorDetailView: View {
     @State private var errorMsg: String?
     @State private var newestFirst = true
     @State private var navBarHidden = false
+    @State private var lastOffsetY: CGFloat = 0
     @State private var readerLaunch: GalleryReaderLaunchContext?
 
     private var authHeaders: [String: String] {
@@ -68,16 +69,25 @@ struct GalleryAuthorDetailView: View {
         .background {
             GalleryAmbientBackdrop(url: author.coverURL, authHeaders: authHeaders)
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { val in
-                    if val.translation.height < -18 && !navBarHidden {
-                        withAnimation(.easeInOut(duration: 0.2)) { navBarHidden = true }
-                    } else if val.translation.height > 18 && navBarHidden {
-                        withAnimation(.easeInOut(duration: 0.2)) { navBarHidden = false }
-                    }
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, newY in
+            let delta = newY - lastOffsetY
+            if newY <= 8 {
+                if navBarHidden {
+                    withAnimation(.easeInOut(duration: 0.18)) { navBarHidden = false }
                 }
-        )
+                lastOffsetY = newY
+            } else if delta > 24 {
+                if !navBarHidden {
+                    withAnimation(.easeInOut(duration: 0.18)) { navBarHidden = true }
+                }
+                lastOffsetY = newY
+            } else if delta < -24 {
+                if navBarHidden {
+                    withAnimation(.easeInOut(duration: 0.18)) { navBarHidden = false }
+                }
+                lastOffsetY = newY
+            }
+        }
         .navigationTitle(author.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(navBarHidden ? .hidden : .visible, for: .navigationBar)
