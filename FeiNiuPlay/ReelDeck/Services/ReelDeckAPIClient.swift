@@ -14,7 +14,9 @@ struct ReelDeckAPIClient: Sendable {
         let url = try makeURL(baseURL: baseURL, path: "/api/library")
         let (data, resp) = try await session.data(from: url)
         try validate(resp)
-        return try JSONDecoder().decode(ReelDeckLibraryResponse.self, from: data)
+        return try await Task.detached(priority: .userInitiated) {
+            try JSONDecoder().decode(ReelDeckLibraryResponse.self, from: data)
+        }.value
     }
 
     func rescanLibrary(baseURL: String) async throws {

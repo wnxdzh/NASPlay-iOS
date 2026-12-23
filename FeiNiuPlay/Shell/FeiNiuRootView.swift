@@ -86,11 +86,11 @@ struct FeiNiuRootView: View {
     @State private var editingGallerySource: GalleryPluginSource?
     @State private var recentReaderLaunch: GalleryReaderLaunchContext?
 
-    private var canRootEdgeReturnToSourceHome: Bool {
+    private var canRootEdgeOpenQuickSwitch: Bool {
         guard !sidebarOpen, !quickSwitchOpen, recentReaderLaunch == nil else { return false }
         switch activeMode {
         case .gallery:
-            return galleryStore.activeSource != nil && !inGalleryDetail
+            return !inGalleryDetail
         case .tiktoknas:
             return true
         case .tripick:
@@ -98,15 +98,6 @@ struct FeiNiuRootView: View {
         case .reeldeck:
             return reelDeckViewModel.activeSession == nil
         }
-    }
-
-    private var showEdgeHandle: Bool {
-        FeiNiuChromePolicy.shouldShowEdgeHandle(
-            mode: activeMode,
-            triPickHasPresentation: triPickViewModel.presentedSession != nil,
-            sidebarOpen: sidebarOpen,
-            quickSwitchOpen: quickSwitchOpen
-        )
     }
 
     private var isFullscreenVideoPlaying: Bool {
@@ -187,22 +178,13 @@ struct FeiNiuRootView: View {
                         .transition(.opacity)
                     }
                 }
-                .overlay {
-                    if showEdgeHandle {
-                        GeometryReader { geo in
-                            RightEdgeSwitchHandle(dimmed: isFullscreenVideoPlaying) {
-                                quickSwitchOpen = true
-                            }
-                            .position(x: geo.size.width - 14, y: geo.size.height * 0.62)
-                        }
-                    }
-                }
                 .rightEdgeSwipeBack(
-                    isEnabled: canRootEdgeReturnToSourceHome,
-                    idleHint: "左滑回来源页",
-                    releaseHint: "松手选来源"
+                    isEnabled: canRootEdgeOpenQuickSwitch,
+                    idleHint: "左滑切换来源",
+                    releaseHint: "松手切换来源",
+                    enableLongHoldQuickSwitch: false
                 ) {
-                    returnToSourceSelectionHome()
+                    quickSwitchOpen = true
                 }
 
             if sidebarOpen {
@@ -222,11 +204,6 @@ struct FeiNiuRootView: View {
                     onSelectGallerySource: { src in
                         switchMode(to: .gallery)
                         Task { await galleryStore.selectSource(src) }
-                    },
-                    onGoGalleryHome: {
-                        galleryStore.activeSource = nil
-                        galleryStore.authors = []
-                        switchMode(to: .gallery)
                     },
                     onAddSource: { showAddGallerySource = true },
                     onEditSource: { src in editingGallerySource = src },
@@ -278,6 +255,10 @@ struct FeiNiuRootView: View {
         .onAppear {
             syncPoolsForMode(activeMode, pausedByOverlay: sidebarOpen || quickSwitchOpen)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .nasPlayOpenQuickSwitch)) { _ in
+            sidebarOpen = false
+            quickSwitchOpen = true
+        }
         .sheet(isPresented: $quickSwitchOpen) {
             QuickSwitchBottomSheet(
                 activeMode: activeMode,
@@ -327,7 +308,7 @@ struct FeiNiuRootView: View {
                 store: galleryStore,
                 isInDetail: $inGalleryDetail,
                 onOpenSidebar: openSidebar,
-                onSelectVideoMode: { mode in switchMode(to: mode) },
+                onOpenQuickSwitch: { quickSwitchOpen = true },
                 onAddSource: { showAddGallerySource = true },
                 onEditSource: { src in editingGallerySource = src }
             )
@@ -365,16 +346,6 @@ struct FeiNiuRootView: View {
             GalleryImagePipeline.shared.clearPageRAMCache()
         }
         activeMode = mode
-    }
-
-    private func returnToSourceSelectionHome() {
-        if activeMode != .gallery {
-            previousMode = activeMode
-        }
-        inGalleryDetail = false
-        galleryStore.activeSource = nil
-        galleryStore.authors = []
-        activeMode = .gallery
     }
 
     private func syncPoolsForMode(_ mode: FeiNiuAppMode, pausedByOverlay: Bool) {

@@ -4,8 +4,12 @@ import SwiftUI
 final class ReelDeckViewModel: ObservableObject {
     @AppStorage("reeldeck_base_url") var baseURL: String = ReelDeckDefaults.defaultBaseURL
 
+    @Published private(set) var serverProfiles: [VideoServerProfile] = []
+    @Published private(set) var activeProfileID: String = ""
     @Published private(set) var libraries: [ReelDeckLibrary] = []
     @Published private(set) var authors: [ReelDeckAuthor] = []
+    @Published private(set) var sortedVideosByAuthor: [String: [ReelDeckVideo]] = [:]
+    @Published private(set) var authorSortKeyMap: [String: Int64] = [:]
     @Published var selectedLibraryId: String? = nil
     @Published private(set) var favoriteIDs: Set<String> = []
     @Published private(set) var progressMap: [String: ReelDeckProgressItem] = [:]
@@ -21,6 +25,72 @@ final class ReelDeckViewModel: ObservableObject {
 
     init(api: ReelDeckAPIClient = ReelDeckAPIClient()) {
         self.api = api
+        let loaded = VideoServerProfileStore.load(
+            profilesKey: "reeldeck_profiles_v1",
+            activeIDKey: "reeldeck_active_profile_v1",
+            legacyBaseURL: baseURL,
+            defaultName: "默认 ReelDeck",
+            normalize: ReelDeckFormatters.normalizeBaseURL
+        )
+        self.serverProfiles = loaded.profiles
+        self.activeProfileID = loaded.activeID
+        if let active = loaded.profiles.first(where: { $0.id == loaded.activeID }) {
+            self.baseURL = active.baseURL
+        }
+    }
+
+    func selectServerProfile(_ profile: VideoServerProfile) async {
+        activeProfileID = profile.id
+        VideoServerProfileStore.save(
+            profiles: serverProfiles,
+            activeID: activeProfileID,
+            profilesKey: "reeldeck_profiles_v1",
+            activeIDKey: "reeldeck_active_profile_v1"
+        )
+        await updateServerURL(profile.baseURL)
+    }
+
+    func upsertServerProfile(_ profile: VideoServerProfile) async {
+        let normalized = VideoServerProfile(
+            id: profile.id,
+            name: profile.name,
+            baseURL: ReelDeckFormatters.normalizeBaseURL(profile.baseURL)
+        )
+        if let idx = serverProfiles.firstIndex(where: { $0.id == normalized.id }) {
+            serverProfiles[idx] = normalized
+        } else {
+            serverProfiles.append(normalized)
+        }
+        activeProfileID = normalized.id
+        VideoServerProfileStore.save(
+            profiles: serverProfiles,
+            activeID: activeProfileID,
+            profilesKey: "reeldeck_profiles_v1",
+            activeIDKey: "reeldeck_active_profile_v1"
+        )
+        await updateServerURL(normalized.baseURL)
+    }
+
+    func deleteServerProfile(_ profile: VideoServerProfile) async {
+        guard serverProfiles.count > 1 else { return }
+        serverProfiles.removeAll { $0.id == profile.id }
+        if activeProfileID == profile.id, let first = serverProfiles.first {
+            activeProfileID = first.id
+            VideoServerProfileStore.save(
+                profiles: serverProfiles,
+                activeID: activeProfileID,
+                profilesKey: "reeldeck_profiles_v1",
+                activeIDKey: "reeldeck_active_profile_v1"
+            )
+            await updateServerURL(first.baseURL)
+        } else {
+            VideoServerProfileStore.save(
+                profiles: serverProfiles,
+                activeID: activeProfileID,
+                profilesKey: "reeldeck_profiles_v1",
+                activeIDKey: "reeldeck_active_profile_v1"
+            )
+        }
     }
 
     var filteredAuthors: [ReelDeckAuthor] {
@@ -31,21 +101,45 @@ final class ReelDeckViewModel: ObservableObject {
             list = authors
         }
         return list.sorted { a, b in
-            let ka = sortedVideos(for: a).first?.effectiveSortKey ?? 0
-            let kb = sortedVideos(for: b).first?.effectiveSortKey ?? 0
+            let ka = authorSortKeyMap[a.id] ?? 0
+            let kb = authorSortKeyMap[b.id] ?? 0
             if ka != kb { return ka > kb }
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
     }
 
     func sortedVideos(for author: ReelDeckAuthor) -> [ReelDeckVideo] {
-        let vids = author.flatVideos ?? []
-        return vids.sorted { a, b in
-            if a.effectiveSortKey != b.effectiveSortKey {
-                return a.effectiveSortKey > b.effectiveSortKey
-            }
-            return (a.mtimeMs ?? 0) > (b.mtimeMs ?? 0)
+        if let cached = sortedVideosByAuthor[author.id] {
+            return cached
         }
+        return Self.computeSortedVideos(author.flatVideos ?? [])
+    }
+
+    nonisolated private static func computeSortedVideos(_ vids: [ReelDeckVideo]) -> [ReelDeckVideo] {
+        let keyed: [(video: ReelDeckVideo, key: Int64, mtime: Double)] = vids.map {
+            ($0, $0.effectiveSortKey, $0.mtimeMs ?? 0)
+        }
+        return keyed.sorted { a, b in
+            if a.key != b.key { return a.key > b.key }
+            return a.mtime > b.mtime
+        }.map(\.video)
+    }
+
+    private func rebuildAuthorCaches(from list: [ReelDeckAuthor]) async {
+        let computed = await Task.detached(priority: .userInitiated) { () -> ([String: [ReelDeckVideo]], [String: Int64]) in
+            var videosMap: [String: [ReelDeckVideo]] = [:]
+            var keyMap: [String: Int64] = [:]
+            videosMap.reserveCapacity(list.count)
+            keyMap.reserveCapacity(list.count)
+            for author in list {
+                let sorted = Self.computeSortedVideos(author.flatVideos ?? [])
+                videosMap[author.id] = sorted
+                keyMap[author.id] = sorted.first?.effectiveSortKey ?? 0
+            }
+            return (videosMap, keyMap)
+        }.value
+        self.sortedVideosByAuthor = computed.0
+        self.authorSortKeyMap = computed.1
     }
 
     func latestProgress(for author: ReelDeckAuthor) -> (video: ReelDeckVideo, progress: ReelDeckProgressItem)? {
@@ -115,11 +209,14 @@ final class ReelDeckViewModel: ObservableObject {
 
             let (libResp, favs, progs) = try await (libTask, favTask, progTask)
             libraries = libResp.libraries ?? []
+            let resolvedAuthors: [ReelDeckAuthor]
             if let flatAuthors = libResp.authors, !flatAuthors.isEmpty {
-                authors = flatAuthors
+                resolvedAuthors = flatAuthors
             } else {
-                authors = (libResp.libraries ?? []).flatMap { $0.authors ?? [] }
+                resolvedAuthors = (libResp.libraries ?? []).flatMap { $0.authors ?? [] }
             }
+            await rebuildAuthorCaches(from: resolvedAuthors)
+            authors = resolvedAuthors
             if let favs { favoriteIDs = Set(favs) }
             if let progs { progressMap = progs }
             isLoading = false
@@ -143,7 +240,17 @@ final class ReelDeckViewModel: ObservableObject {
     }
 
     func updateServerURL(_ newURL: String) async {
-        baseURL = ReelDeckFormatters.normalizeBaseURL(newURL)
+        let norm = ReelDeckFormatters.normalizeBaseURL(newURL)
+        baseURL = norm
+        if let idx = serverProfiles.firstIndex(where: { $0.id == activeProfileID }) {
+            serverProfiles[idx].baseURL = norm
+            VideoServerProfileStore.save(
+                profiles: serverProfiles,
+                activeID: activeProfileID,
+                profilesKey: "reeldeck_profiles_v1",
+                activeIDKey: "reeldeck_active_profile_v1"
+            )
+        }
         libraries = []
         authors = []
         selectedLibraryId = nil
@@ -194,6 +301,7 @@ final class ReelDeckViewModel: ObservableObject {
                     flatVideos: remaining
                 )
             }
+            await rebuildAuthorCaches(from: authors)
             for id in res.deleted {
                 favoriteIDs.remove(id)
                 progressMap.removeValue(forKey: id)

@@ -13,6 +13,8 @@ final class GalleryImagePipeline {
     private let pageRamCache = NSCache<NSString, UIImage>()
     private let aspectLock = NSLock()
     private var aspectRatioMap: [String: CGFloat] = [:]
+    private let inFlightLock = NSLock()
+    private var inFlightTasks: [String: Task<UIImage?, Never>] = [:]
     private let thumbDiskDir: URL
     private let ioQueue = DispatchQueue(label: "com.wnxdzh.feiniuplay.gallerythumb", qos: .utility)
     private let maxThumbDiskBytes: Int64 = 1024 * 1024 * 1024 // 1 GB cap for cover thumbnails only
@@ -132,36 +134,56 @@ final class GalleryImagePipeline {
         }
     }
 
-    /// Loads and pre-decompresses a reading page strictly into RAM (`pageRamCache`).
-    /// Pass `maxPixelSize: 1440` for 120Hz strip scrolling, or `nil` for full zoom inspection.
+    /// Loads and pre-decompresses a reading page strictly into RAM (`pageRamCache`) off the main thread.
+    /// Deduplicates concurrent prefetch + visible-cell requests for the same URL.
     func loadFullPageInMemory(url: URL, authHeaders: [String: String], maxPixelSize: CGFloat? = 1440) async -> UIImage? {
         let key = pageCacheKey(for: url, maxPixelSize: maxPixelSize)
         if let hit = pageRamCache.object(forKey: key) {
             recordAspectRatio(for: url, image: hit)
             return hit
         }
-        var req = URLRequest(url: url)
-        for (k, v) in authHeaders { req.setValue(v, forHTTPHeaderField: k) }
 
-        do {
-            let (data, resp) = try await session.data(for: req)
-            guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                  let decoded = Self.decodeDownsampledImage(data: data, maxPixelSize: maxPixelSize) else {
-                return nil
+        let keyStr = key as String
+        let task: Task<UIImage?, Never> = {
+            inFlightLock.lock()
+            defer { inFlightLock.unlock() }
+            if let existing = inFlightTasks[keyStr] {
+                return existing
             }
-            let finalImg: UIImage
-            if maxPixelSize == nil {
-                finalImg = await decoded.byPreparingForDisplay() ?? decoded
-            } else {
-                finalImg = decoded
+            let created = Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
+                guard let self else { return nil }
+                defer {
+                    self.inFlightLock.lock()
+                    self.inFlightTasks.removeValue(forKey: keyStr)
+                    self.inFlightLock.unlock()
+                }
+                var req = URLRequest(url: url)
+                for (k, v) in authHeaders { req.setValue(v, forHTTPHeaderField: k) }
+                do {
+                    let (data, resp) = try await self.session.data(for: req)
+                    guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                          let decoded = Self.decodeDownsampledImage(data: data, maxPixelSize: maxPixelSize) else {
+                        return nil
+                    }
+                    let finalImg: UIImage
+                    if maxPixelSize == nil {
+                        finalImg = await decoded.byPreparingForDisplay() ?? decoded
+                    } else {
+                        finalImg = decoded
+                    }
+                    self.recordAspectRatio(for: url, image: finalImg)
+                    let cost = Int(finalImg.size.width * finalImg.size.height * finalImg.scale * finalImg.scale * 4)
+                    self.pageRamCache.setObject(finalImg, forKey: key, cost: max(cost, 1024))
+                    return finalImg
+                } catch {
+                    return nil
+                }
             }
-            recordAspectRatio(for: url, image: finalImg)
-            let cost = Int(finalImg.size.width * finalImg.size.height * finalImg.scale * finalImg.scale * 4)
-            pageRamCache.setObject(finalImg, forKey: key, cost: max(cost, 1024))
-            return finalImg
-        } catch {
-            return nil
-        }
+            inFlightTasks[keyStr] = created
+            return created
+        }()
+
+        return await task.value
     }
 
     func fetchRawImageData(url: URL, authHeaders: [String: String]) async -> Data? {

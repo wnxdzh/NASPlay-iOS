@@ -4,7 +4,7 @@ struct GalleryShelfView: View {
     @ObservedObject var store: GalleryLibraryStore
     @Binding var isInDetail: Bool
     let onOpenSidebar: () -> Void
-    let onSelectVideoMode: (FeiNiuAppMode) -> Void
+    let onOpenQuickSwitch: () -> Void
     let onAddSource: () -> Void
     let onEditSource: (GalleryPluginSource) -> Void
 
@@ -28,7 +28,7 @@ struct GalleryShelfView: View {
     var body: some View {
         NavigationStack {
             contentBody
-                .navigationTitle(store.activeSource?.name ?? "本地媒体中心")
+                .navigationTitle(store.activeSource?.name ?? "本地图库")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar(navBarHidden ? .hidden : .visible, for: .navigationBar)
                 .toolbar {
@@ -146,102 +146,37 @@ struct GalleryShelfView: View {
     }
 
     private var idleHomeView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("视频与图库聚合中心")
-                        .font(.title3.bold())
-                    Text("启动时不自动请求 NAS，点击下方或左滑侧边栏按需切换。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.top, 4)
-
-                Text("刷视频")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: 10) {
-                    videoQuickCard(mode: .tiktoknas, subtitle: "飞牛本地短视频")
-                    videoQuickCard(mode: .tripick, subtitle: "瀑布流与缓存")
-                }
-                videoQuickCard(mode: .reeldeck, subtitle: "作者影库 · 批量删除 · 续看")
-
-                Text("本地图库 / 漫画")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 4)
-
-                ForEach(store.sources) { src in
-                    Button {
-                        Task { await store.selectSource(src) }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: src.kind == .komga ? "books.vertical.fill" : "photo.stack.fill")
-                                .font(.title3)
-                                .foregroundStyle(.blue)
-                                .frame(width: 38, height: 38)
-                                .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(src.name)
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(.primary)
-                                Text(src.normalizedBaseURL)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.bold())
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(12)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.35), lineWidth: 1))
-                        .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Button(action: onAddSource) {
-                    Label("添加新的本地图库 Docker 插件", systemImage: "plus.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.35), lineWidth: 1))
-                }
+        VStack(spacing: 18) {
+            Image(systemName: "square.grid.2x2.fill")
+                .font(.system(size: 46, weight: .light))
                 .foregroundStyle(.blue)
+
+            VStack(spacing: 6) {
+                Text("未选择媒体来源")
+                    .font(.headline.bold())
+                Text("启动时不自动连接 NAS，从右侧边左滑或点下方按钮打开便捷切换。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
             }
-            .padding(14)
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onOpenQuickSwitch()
+            } label: {
+                Label("打开便捷切换", systemImage: "rectangle.stack.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 11)
+            }
+            .buttonStyle(.borderedProminent)
+            .clipShape(Capsule())
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             GalleryAmbientBackdrop(url: nil, authHeaders: [:])
         }
-    }
-
-    private func videoQuickCard(mode: FeiNiuAppMode, subtitle: String) -> some View {
-        Button {
-            onSelectVideoMode(mode)
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: mode.icon)
-                    .font(.title2)
-                    .foregroundStyle(.blue)
-                Text(mode.title)
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.35), lineWidth: 1))
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
-        }
-        .buttonStyle(.plain)
     }
 
     private func authorCard(source: GalleryPluginSource, author: GalleryAuthor) -> some View {

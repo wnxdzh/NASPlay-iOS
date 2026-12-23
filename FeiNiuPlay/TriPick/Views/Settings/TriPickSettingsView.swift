@@ -18,6 +18,22 @@ struct TriPickSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                VideoServerProfilesSection(
+                    title: "已保存的 TriPick 服务器",
+                    placeholderURL: TriPickDefaults.defaultBaseURL,
+                    profiles: viewModel.serverProfiles,
+                    activeID: viewModel.activeProfileID,
+                    onSelect: { prof in
+                        Task { await viewModel.selectServerProfile(prof) }
+                    },
+                    onUpsert: { prof in
+                        Task { await viewModel.upsertServerProfile(prof) }
+                    },
+                    onDelete: { prof in
+                        Task { await viewModel.deleteServerProfile(prof) }
+                    }
+                )
+
                 Section {
                     HStack {
                         Image(systemName: "server.rack")

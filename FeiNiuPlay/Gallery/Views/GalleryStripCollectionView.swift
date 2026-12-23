@@ -140,7 +140,24 @@ struct GalleryStripCollectionView: UIViewRepresentable {
                     }
                 }
             }
+            prefetchAhead(from: indexPath.item)
             return cell
+        }
+
+        private func prefetchAhead(from index: Int) {
+            let headers = parent.authHeaders
+            let upper = min(parent.images.count, index + 6)
+            guard index + 1 < upper else { return }
+            for i in (index + 1)..<upper {
+                let ip = IndexPath(item: i, section: 0)
+                let url = parent.images[i].imageURL
+                if GalleryImagePipeline.shared.cachedPage(for: url) != nil || activePrefetchTasks[ip] != nil {
+                    continue
+                }
+                activePrefetchTasks[ip] = Task.detached(priority: .utility) {
+                    _ = await GalleryImagePipeline.shared.loadFullPageInMemory(url: url, authHeaders: headers, maxPixelSize: 1440)
+                }
+            }
         }
 
         func collectionView(
@@ -259,8 +276,11 @@ private final class StripImageCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        isOpaque = true
+        contentView.isOpaque = true
         contentView.backgroundColor = .black
 
+        imageView.isOpaque = true
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
         imageView.backgroundColor = .black

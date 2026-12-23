@@ -1,43 +1,7 @@
 import SwiftUI
 
-/// Ultra-slim translucent right-edge handle positioned at natural right-thumb height.
-/// Tap to summon the Bottom Quick-Switch Sheet (leaving right-edge inward swipes free for global edge-back).
-struct RightEdgeSwitchHandle: View {
-    let dimmed: Bool
-    let onTrigger: () -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    Capsule()
-                        .fill(Color.white.opacity(dimmed ? 0.24 : 0.45))
-                )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.white.opacity(dimmed ? 0.25 : 0.58), lineWidth: 0.6)
-                )
-                .frame(width: 5, height: 52)
-                .shadow(color: .black.opacity(0.25), radius: 4, x: -1, y: 0)
-                .padding(.trailing, 3)
-        }
-        .frame(width: 28, height: 84)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            trigger()
-        }
-    }
-
-    private func trigger() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        onTrigger()
-    }
-}
-
 /// Thumb-friendly half-screen liquid glass bottom sheet for 1-second switching
-/// between Video modules (`NAS片库`, `TriPick`) and Image/Comic plugins (`本地画廊`, `Komga`).
+/// between Video modules (`NAS片库`, `TriPick`, `ReelDeck`) and Image/Comic plugins (`本地画廊`, `Komga`).
 struct QuickSwitchBottomSheet: View {
     @Environment(\.dismiss) private var dismiss
 

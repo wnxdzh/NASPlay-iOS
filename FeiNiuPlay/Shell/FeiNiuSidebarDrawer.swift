@@ -7,7 +7,6 @@ struct FeiNiuSidebarDrawer: View {
 
     let onSelectVideoMode: (FeiNiuAppMode) -> Void
     let onSelectGallerySource: (GalleryPluginSource) -> Void
-    let onGoGalleryHome: () -> Void
     let onAddSource: () -> Void
     let onEditSource: (GalleryPluginSource) -> Void
     let onOpenRecent: (GalleryReadingProgress) -> Void
@@ -73,31 +72,6 @@ struct FeiNiuSidebarDrawer: View {
                             .foregroundStyle(.blue)
                         }
                         .padding(.horizontal, 6)
-
-                        Button {
-                            withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) {
-                                isOpen = false
-                            }
-                            onGoGalleryHome()
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "square.grid.2x2.fill")
-                                    .font(.subheadline)
-                                    .foregroundStyle(activeMode == .gallery && galleryStore.activeSource == nil ? .blue : .secondary)
-                                    .frame(width: 24)
-                                Text("聚合首页")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 9)
-                            .background(
-                                activeMode == .gallery && galleryStore.activeSource == nil ? Color.blue.opacity(0.12) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 12)
-                            )
-                        }
-                        .buttonStyle(.plain)
 
                         ForEach(galleryStore.sources) { src in
                             let isSelected = activeMode == .gallery && galleryStore.activeSource?.id == src.id

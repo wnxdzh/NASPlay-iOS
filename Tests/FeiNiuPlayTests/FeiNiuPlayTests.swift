@@ -324,5 +324,19 @@ final class FeiNiuPlayTests: XCTestCase {
                 triPickHasPresentation: false
             )
         )
+
+        let key = "test_profiles_\(UUID().uuidString)"
+        let activeKey = "test_active_\(UUID().uuidString)"
+        let loaded = VideoServerProfileStore.load(
+            profilesKey: key,
+            activeIDKey: activeKey,
+            legacyBaseURL: "192.168.1.99:3000",
+            defaultName: "Test",
+            normalize: ReelDeckFormatters.normalizeBaseURL
+        )
+        XCTAssertEqual(loaded.profiles.count, 1)
+        XCTAssertEqual(loaded.profiles[0].baseURL, "http://192.168.1.99:3000")
+        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: activeKey)
     }
 }

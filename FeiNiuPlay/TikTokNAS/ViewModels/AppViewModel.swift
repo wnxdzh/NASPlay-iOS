@@ -61,6 +61,8 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var connectionLatencyMs: Int?
     @Published var toastMessage: String?
+    @Published private(set) var serverProfiles: [VideoServerProfile] = []
+    @Published private(set) var activeProfileID: String = ""
 
     let api: NASAPIClient
     let playerPool: VideoPlayerPool
@@ -106,6 +108,19 @@ final class AppViewModel: ObservableObject {
         let pool = playerPool ?? VideoPlayerPool()
         self.playerPool = pool
         self.sortMode = defaultShuffleFeed ? .shuffle : .latest
+
+        let loaded = VideoServerProfileStore.load(
+            profilesKey: "nas_profiles_v1",
+            activeIDKey: "nas_active_profile_v1",
+            legacyBaseURL: baseURL,
+            defaultName: "默认 NAS 片库",
+            normalize: NASFormatters.normalizeBaseURL
+        )
+        self.serverProfiles = loaded.profiles
+        self.activeProfileID = loaded.activeID
+        if let active = loaded.profiles.first(where: { $0.id == loaded.activeID }) {
+            self.baseURL = active.baseURL
+        }
 
         pool.onProgressReport = { [weak self] videoId, seconds in
             guard let self else { return }
@@ -325,8 +340,72 @@ final class AppViewModel: ObservableObject {
         showToast("画面比例：\(next.title)")
     }
 
+    func selectServerProfile(_ profile: VideoServerProfile) async {
+        activeProfileID = profile.id
+        VideoServerProfileStore.save(
+            profiles: serverProfiles,
+            activeID: activeProfileID,
+            profilesKey: "nas_profiles_v1",
+            activeIDKey: "nas_active_profile_v1"
+        )
+        await updateServerURL(profile.baseURL)
+    }
+
+    func upsertServerProfile(_ profile: VideoServerProfile) async {
+        let normalized = VideoServerProfile(
+            id: profile.id,
+            name: profile.name,
+            baseURL: NASFormatters.normalizeBaseURL(profile.baseURL)
+        )
+        if let idx = serverProfiles.firstIndex(where: { $0.id == normalized.id }) {
+            serverProfiles[idx] = normalized
+        } else {
+            serverProfiles.append(normalized)
+        }
+        activeProfileID = normalized.id
+        VideoServerProfileStore.save(
+            profiles: serverProfiles,
+            activeID: activeProfileID,
+            profilesKey: "nas_profiles_v1",
+            activeIDKey: "nas_active_profile_v1"
+        )
+        await updateServerURL(normalized.baseURL)
+    }
+
+    func deleteServerProfile(_ profile: VideoServerProfile) async {
+        guard serverProfiles.count > 1 else { return }
+        serverProfiles.removeAll { $0.id == profile.id }
+        if activeProfileID == profile.id, let first = serverProfiles.first {
+            activeProfileID = first.id
+            VideoServerProfileStore.save(
+                profiles: serverProfiles,
+                activeID: activeProfileID,
+                profilesKey: "nas_profiles_v1",
+                activeIDKey: "nas_active_profile_v1"
+            )
+            await updateServerURL(first.baseURL)
+        } else {
+            VideoServerProfileStore.save(
+                profiles: serverProfiles,
+                activeID: activeProfileID,
+                profilesKey: "nas_profiles_v1",
+                activeIDKey: "nas_active_profile_v1"
+            )
+        }
+    }
+
     func updateServerURL(_ newURL: String) async {
-        baseURL = NASFormatters.normalizeBaseURL(newURL)
+        let norm = NASFormatters.normalizeBaseURL(newURL)
+        baseURL = norm
+        if let idx = serverProfiles.firstIndex(where: { $0.id == activeProfileID }) {
+            serverProfiles[idx].baseURL = norm
+            VideoServerProfileStore.save(
+                profiles: serverProfiles,
+                activeID: activeProfileID,
+                profilesKey: "nas_profiles_v1",
+                activeIDKey: "nas_active_profile_v1"
+            )
+        }
         playerPool.tearDownAll()
         allVideos = []
         displayedVideos = []

@@ -113,11 +113,14 @@ struct ReelDeckVideo: Codable, Identifiable, Equatable, Hashable, Sendable {
         return 0
     }
 
+    private static let leadingDateRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"^(?:20(\d{2})|(\d{2}))[.\-_](\d{1,2})(?:[.\-_](\d{1,2}))?"#
+    )
+
     static func parseLeadingDateKey(from text: String) -> Int64? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let pattern = #"^(?:20(\d{2})|(\d{2}))[.\-_](\d{1,2})(?:[.\-_](\d{1,2}))?"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+        guard !trimmed.isEmpty,
+              let regex = leadingDateRegex,
               let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) else {
             return nil
         }

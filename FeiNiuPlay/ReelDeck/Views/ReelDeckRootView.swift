@@ -104,6 +104,30 @@ struct ReelDeckRootView: View {
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Menu {
+                        ForEach(viewModel.serverProfiles) { prof in
+                            Button {
+                                Task { await viewModel.selectServerProfile(prof) }
+                            } label: {
+                                HStack {
+                                    Text(prof.name)
+                                    if prof.id == viewModel.activeProfileID {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                        Divider()
+                        Button {
+                            draftURL = viewModel.baseURL
+                            showSettings = true
+                        } label: {
+                            Label("管理 / 添加服务器", systemImage: "plus.circle")
+                        }
+                    } label: {
+                        Image(systemName: "server.rack")
+                    }
+
                     Button {
                         Task { await viewModel.rescanLibrary() }
                     } label: {
@@ -252,7 +276,23 @@ struct ReelDeckRootView: View {
     private var settingsSheet: some View {
         NavigationStack {
             Form {
-                Section("ReelDeck 服务地址") {
+                VideoServerProfilesSection(
+                    title: "已保存的 ReelDeck 服务器",
+                    placeholderURL: ReelDeckDefaults.defaultBaseURL,
+                    profiles: viewModel.serverProfiles,
+                    activeID: viewModel.activeProfileID,
+                    onSelect: { prof in
+                        Task { await viewModel.selectServerProfile(prof) }
+                    },
+                    onUpsert: { prof in
+                        Task { await viewModel.upsertServerProfile(prof) }
+                    },
+                    onDelete: { prof in
+                        Task { await viewModel.deleteServerProfile(prof) }
+                    }
+                )
+
+                Section("当前服务地址") {
                     TextField("http://192.168.1.100:3000", text: $draftURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
