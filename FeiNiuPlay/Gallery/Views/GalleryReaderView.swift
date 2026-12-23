@@ -115,6 +115,15 @@ struct GalleryReaderView: View {
                 }
                 .allowsHitTesting(false)
             }
+
+            if !isManaging {
+                GlobalRightEdgeHandleOverlay(dimmed: !hudVisible) {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                        NotificationCenter.default.post(name: .nasPlayOpenQuickSwitch, object: nil)
+                    }
+                }
+            }
         }
         .preferredColorScheme(.dark)
         .rightEdgeSwipeBack(isEnabled: !isManaging, idleHint: "左滑退出阅读", releaseHint: "松手返回") {

@@ -174,7 +174,7 @@ struct VideoReelCell: View {
                                 .animation(.easeInOut(duration: 0.22), value: isOverlayVisible)
                         }
                         .padding(.trailing, 10)
-                        .padding(.bottom, isOverlayVisible ? 176 : 120)
+                        .padding(.bottom, isOverlayVisible ? 114 : 36)
                     }
                     .zIndex(30)
                 }
@@ -379,29 +379,14 @@ struct VideoReelCell: View {
             }
             .buttonStyle(.plain)
 
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                if isOverlayVisible { viewModel.scheduleOverlayAutoHide() }
-                viewModel.cycleAspectMode()
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: viewModel.aspectMode.iconName)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 46, height: 46)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
-                    Text(shouldFillScreen ? "铺满" : "完整")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.88))
-                }
-                .frame(width: 58)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
             Menu {
+                Button {
+                    viewModel.cycleAspectMode()
+                    if isOverlayVisible { viewModel.scheduleOverlayAutoHide() }
+                } label: {
+                    Label(shouldFillScreen ? "切换为完整画面" : "切换为沉浸铺满", systemImage: viewModel.aspectMode.iconName)
+                }
+
                 Menu("播放倍速") {
                     ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
                         Button {

@@ -20,6 +20,14 @@ struct ReelDeckPlayerView: View {
             Color.black.ignoresSafeArea()
             pagingFeedView
             topHUDView
+
+            GlobalRightEdgeHandleOverlay(dimmed: !hudVisible) {
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                    NotificationCenter.default.post(name: .nasPlayOpenQuickSwitch, object: nil)
+                }
+            }
+            .zIndex(60)
         }
         .preferredColorScheme(.dark)
         .rightEdgeSwipeBack(isEnabled: true, idleHint: "左滑回作者", releaseHint: "松手返回") {
@@ -281,83 +289,11 @@ private struct ReelDeckVideoPage: View {
                 .allowsHitTesting(false)
             }
 
-            // Right rail controls
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 6) {
-                    if hudVisible && !isScrubbing {
-                        Text(video.title)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                        HStack(spacing: 8) {
-                            if let d = video.dateLabel { Text(d) }
-                            if let sz = video.sizeBytes { Text(ReelDeckFormatters.formatBytes(sz)) }
-                        }
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.72))
-                    }
-                }
+            // Center Play / Pause button when controls visible OR paused
+            centerPlayPauseHUD
 
-                Spacer()
-
-                VStack(spacing: 18) {
-                    Button {
-                        onToggleFavorite()
-                    } label: {
-                        Image(systemName: isFavorite ? "heart.fill" : "heart")
-                            .font(.system(size: 24))
-                            .foregroundStyle(isFavorite ? .pink : .white)
-                    }
-
-                    Button {
-                        isPaused.toggle()
-                        if isPaused { player?.pause() } else { player?.rate = baseRate }
-                    } label: {
-                        Image(systemName: isPaused ? "play.fill" : "pause.fill")
-                            .font(.system(size: 22))
-                            .foregroundStyle(.white)
-                    }
-
-                    Button {
-                        isMuted.toggle()
-                        player?.isMuted = isMuted
-                    } label: {
-                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 21))
-                            .foregroundStyle(.white)
-                    }
-
-                    Menu {
-                        ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
-                            Button {
-                                onChangeBaseRate(r)
-                                if !isPaused && !isSpeedBoost { player?.rate = r }
-                            } label: {
-                                HStack {
-                                    Text(String(format: "%.2g×", r))
-                                    if baseRate == r { Image(systemName: "checkmark") }
-                                }
-                            }
-                        }
-                    } label: {
-                        Text(String(format: "%.2g×", baseRate))
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.white)
-                    }
-
-                    Button {
-                        onRequestDelete()
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 20))
-                            .foregroundStyle(.white.opacity(0.9))
-                    }
-                }
-                .opacity(hudVisible ? 1.0 : 0.32)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 54)
-            .frame(maxHeight: .infinity, alignment: .bottom)
+            // Right rail controls: simplified to 3 clean buttons (Favorite, Sound, More) positioned comfortably lower
+            rightActionRail
 
             // Bottom tactile scrub bar
             if isActive && duration > 0 && (hudVisible || isScrubbing) {
@@ -411,6 +347,137 @@ private struct ReelDeckVideoPage: View {
             }
         }
         .onDisappear { tearDown() }
+    }
+
+    @ViewBuilder
+    private var centerPlayPauseHUD: some View {
+        if (hudVisible || isPaused) && !isScrubbing {
+            Button {
+                UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.6)
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                    isPaused.toggle()
+                    if isPaused {
+                        player?.pause()
+                    } else {
+                        player?.rate = isSpeedBoost ? longPressRate : baseRate
+                    }
+                }
+            } label: {
+                Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .frame(width: 68, height: 68)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.35), radius: 14)
+            }
+            .buttonStyle(.plain)
+            .transition(.scale(scale: 0.88).combined(with: .opacity))
+            .zIndex(30)
+        }
+    }
+
+    private var rightActionRail: some View {
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 6) {
+                if hudVisible && !isScrubbing {
+                    Text(video.title)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    HStack(spacing: 8) {
+                        if let d = video.dateLabel { Text(d) }
+                        if let sz = video.sizeBytes { Text(ReelDeckFormatters.formatBytes(sz)) }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.72))
+                }
+            }
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    onToggleFavorite()
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: isFavorite ? "heart.fill" : "heart")
+                            .font(.system(size: 21, weight: .semibold))
+                            .foregroundStyle(isFavorite ? Color(red: 1.0, green: 0.22, blue: 0.37) : .white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                        Text(isFavorite ? "已藏" : "收藏")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                    }
+                    .frame(width: 56)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    isMuted.toggle()
+                    player?.isMuted = isMuted
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(isMuted ? .orange : .white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                        Text(isMuted ? "静音" : "声音")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                    }
+                    .frame(width: 56)
+                }
+                .buttonStyle(.plain)
+
+                Menu {
+                    Menu("播放倍速") {
+                        ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
+                            Button {
+                                onChangeBaseRate(r)
+                                if !isPaused && !isSpeedBoost { player?.rate = r }
+                            } label: {
+                                HStack {
+                                    Text(String(format: "%.2g×", r))
+                                    if baseRate == r { Image(systemName: "checkmark") }
+                                }
+                            }
+                        }
+                    }
+
+                    Divider()
+
+                    Button(role: .destructive) {
+                        onRequestDelete()
+                    } label: {
+                        Label("从 NAS 删除", systemImage: "trash")
+                    }
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+                        Text("更多")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                    }
+                    .frame(width: 56)
+                }
+            }
+            .opacity(hudVisible ? 1.0 : 0.34)
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, hudVisible ? 96 : 34)
+        .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
     private func setupIfNeeded() {

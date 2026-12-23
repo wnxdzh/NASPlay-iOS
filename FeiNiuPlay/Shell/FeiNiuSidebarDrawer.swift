@@ -4,11 +4,16 @@ struct FeiNiuSidebarDrawer: View {
     @Binding var activeMode: FeiNiuAppMode
     @Binding var isOpen: Bool
     @ObservedObject var galleryStore: GalleryLibraryStore
+    @ObservedObject var nasViewModel: AppViewModel
+    @ObservedObject var triPickViewModel: TriPickViewModel
+    @ObservedObject var reelDeckViewModel: ReelDeckViewModel
 
     let onSelectVideoMode: (FeiNiuAppMode) -> Void
     let onSelectGallerySource: (GalleryPluginSource) -> Void
     let onAddSource: () -> Void
     let onEditSource: (GalleryPluginSource) -> Void
+    let onAddVideoServer: () -> Void
+    let onEditVideoServer: (VideoSourceKind, VideoServerProfile) -> Void
     let onOpenRecent: (GalleryReadingProgress) -> Void
 
     @State private var thumbBytesText: String = "0 MB"
@@ -46,16 +51,71 @@ struct FeiNiuSidebarDrawer: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    // Video Modules
+                    // Video Modules (Multi-instance, just like gallery plugins!)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("刷视频")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
+                        HStack {
+                            Text("刷视频")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("+ 添加") {
+                                onAddVideoServer()
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.blue)
+                        }
+                        .padding(.horizontal, 6)
 
-                        videoRow(mode: .tiktoknas, subtitle: "NAS 本地短视频")
-                        videoRow(mode: .tripick, subtitle: "瀑布流与缓存")
-                        videoRow(mode: .reeldeck, subtitle: "作者影库与续看")
+                        ForEach(nasViewModel.serverProfiles) { prof in
+                            serverRow(
+                                kind: .tiktoknas,
+                                profile: prof,
+                                subtitlePrefix: "NAS片库",
+                                isSelected: activeMode == .tiktoknas && nasViewModel.activeProfileID == prof.id,
+                                canDelete: nasViewModel.serverProfiles.count > 1,
+                                onSelect: {
+                                    Task { await nasViewModel.selectServerProfile(prof) }
+                                    onSelectVideoMode(.tiktoknas)
+                                },
+                                onDelete: {
+                                    Task { await nasViewModel.deleteServerProfile(prof) }
+                                }
+                            )
+                        }
+
+                        ForEach(triPickViewModel.serverProfiles) { prof in
+                            serverRow(
+                                kind: .tripick,
+                                profile: prof,
+                                subtitlePrefix: "TriPick",
+                                isSelected: activeMode == .tripick && triPickViewModel.activeProfileID == prof.id,
+                                canDelete: triPickViewModel.serverProfiles.count > 1,
+                                onSelect: {
+                                    Task { await triPickViewModel.selectServerProfile(prof) }
+                                    onSelectVideoMode(.tripick)
+                                },
+                                onDelete: {
+                                    Task { await triPickViewModel.deleteServerProfile(prof) }
+                                }
+                            )
+                        }
+
+                        ForEach(reelDeckViewModel.serverProfiles) { prof in
+                            serverRow(
+                                kind: .reeldeck,
+                                profile: prof,
+                                subtitlePrefix: "ReelDeck",
+                                isSelected: activeMode == .reeldeck && reelDeckViewModel.activeProfileID == prof.id,
+                                canDelete: reelDeckViewModel.serverProfiles.count > 1,
+                                onSelect: {
+                                    Task { await reelDeckViewModel.selectServerProfile(prof) }
+                                    onSelectVideoMode(.reeldeck)
+                                },
+                                onDelete: {
+                                    Task { await reelDeckViewModel.deleteServerProfile(prof) }
+                                }
+                            )
+                        }
                     }
 
                     // Image / Comic Modules
@@ -170,7 +230,7 @@ struct FeiNiuSidebarDrawer: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("v2.0")
+                Text("v2.5")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -187,26 +247,42 @@ struct FeiNiuSidebarDrawer: View {
         }
     }
 
-    private func videoRow(mode: FeiNiuAppMode, subtitle: String) -> some View {
-        let isSelected = activeMode == mode
+    private func serverRow(
+        kind: VideoSourceKind,
+        profile: VideoServerProfile,
+        subtitlePrefix: String,
+        isSelected: Bool,
+        canDelete: Bool,
+        onSelect: @escaping () -> Void,
+        onDelete: @escaping () -> Void
+    ) -> some View {
+        let icon: String = {
+            switch kind {
+            case .tiktoknas: return FeiNiuAppMode.tiktoknas.icon
+            case .tripick: return FeiNiuAppMode.tripick.icon
+            case .reeldeck: return FeiNiuAppMode.reeldeck.icon
+            }
+        }()
         return Button {
             withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) {
                 isOpen = false
             }
-            onSelectVideoMode(mode)
+            onSelect()
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: mode.icon)
+                Image(systemName: icon)
                     .font(.subheadline)
                     .foregroundStyle(isSelected ? .blue : .secondary)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.title)
+                    Text(profile.name)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text(subtitle)
+                        .lineLimit(1)
+                    Text("\(subtitlePrefix) · \(profile.baseURL)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Spacer()
             }
@@ -222,5 +298,15 @@ struct FeiNiuSidebarDrawer: View {
             )
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("编辑名称 / 地址") {
+                onEditVideoServer(kind, profile)
+            }
+            if canDelete {
+                Button("删除该源", role: .destructive) {
+                    onDelete()
+                }
+            }
+        }
     }
 }

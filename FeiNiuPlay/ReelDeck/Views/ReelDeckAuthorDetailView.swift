@@ -11,6 +11,7 @@ struct ReelDeckAuthorDetailView: View {
     @State private var selectedIDs: Set<String> = []
     @State private var showDeleteConfirm = false
     @State private var isDeleting = false
+    @State private var onlyFavorites = false
 
     private let twoColumns = [
         GridItem(.flexible(), spacing: 10),
@@ -22,7 +23,15 @@ struct ReelDeckAuthorDetailView: View {
     }
 
     private var videos: [ReelDeckVideo] {
-        viewModel.sortedVideos(for: liveAuthor)
+        let all = viewModel.sortedVideos(for: liveAuthor)
+        if onlyFavorites {
+            return all.filter { viewModel.favoriteIDs.contains($0.id) }
+        }
+        return all
+    }
+
+    private var favoriteCountForAuthor: Int {
+        viewModel.sortedVideos(for: liveAuthor).filter { viewModel.favoriteIDs.contains($0.id) }.count
     }
 
     private var resumeInfo: (video: ReelDeckVideo, progress: ReelDeckProgressItem)? {
@@ -142,11 +151,31 @@ struct ReelDeckAuthorDetailView: View {
                         .foregroundStyle(.secondary)
 
                     if let lib = liveAuthor.libraryName {
-                        Text(lib)
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(.white.opacity(0.12), in: Capsule())
+                        HStack(spacing: 8) {
+                            Text(lib)
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(.white.opacity(0.12), in: Capsule())
+
+                            if favoriteCountForAuthor > 0 {
+                                Button {
+                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.86)) {
+                                        onlyFavorites.toggle()
+                                    }
+                                } label: {
+                                    Label(
+                                        onlyFavorites ? "全部视频" : "收藏 (\(favoriteCountForAuthor))",
+                                        systemImage: "heart.fill"
+                                    )
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(onlyFavorites ? .white : .pink)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(onlyFavorites ? Color.pink : Color.pink.opacity(0.16), in: Capsule())
+                                }
+                            }
+                        }
                     }
                 }
 

@@ -1,18 +1,68 @@
 import SwiftUI
 
+/// Ultra-slim translucent right-edge handle positioned at natural right-thumb height.
+/// Tap anywhere on it to open the Quick-Switch Sheet from any screen.
+struct RightEdgeSwitchHandle: View {
+    let dimmed: Bool
+    let onTrigger: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            Capsule()
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    Capsule()
+                        .fill(Color.white.opacity(dimmed ? 0.28 : 0.56))
+                )
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.white.opacity(dimmed ? 0.28 : 0.68), lineWidth: 0.6)
+                )
+                .frame(width: 5, height: 54)
+                .shadow(color: .black.opacity(0.28), radius: 5, x: -1, y: 0)
+                .padding(.trailing, 3)
+        }
+        .frame(width: 30, height: 88)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onTrigger()
+        }
+    }
+}
+
+/// Global overlay helper so full-screen covers (Reader / Players) can also trigger QuickSwitch cleanly.
+struct GlobalRightEdgeHandleOverlay: View {
+    var dimmed: Bool = false
+    let onTrigger: () -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            RightEdgeSwitchHandle(dimmed: dimmed, onTrigger: onTrigger)
+                .position(x: geo.size.width - 15, y: geo.size.height * 0.46)
+        }
+        .ignoresSafeArea()
+    }
+}
+
 /// Thumb-friendly half-screen liquid glass bottom sheet for 1-second switching
-/// between Video modules (`NAS片库`, `TriPick`, `ReelDeck`) and Image/Comic plugins (`本地画廊`, `Komga`).
+/// across multi-server Video instances (`NAS片库`, `TriPick`, `ReelDeck`) and Image/Comic plugins.
 struct QuickSwitchBottomSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let activeMode: FeiNiuAppMode
     let previousMode: FeiNiuAppMode?
     @ObservedObject var galleryStore: GalleryLibraryStore
+    @ObservedObject var nasViewModel: AppViewModel
+    @ObservedObject var triPickViewModel: TriPickViewModel
+    @ObservedObject var reelDeckViewModel: ReelDeckViewModel
 
     let onSelectVideoMode: (FeiNiuAppMode) -> Void
     let onSelectGallerySource: (GalleryPluginSource) -> Void
     let onOpenFullSidebar: () -> Void
     let onAddSource: () -> Void
+    let onAddVideoServer: () -> Void
 
     private let twoColumns = [
         GridItem(.flexible(), spacing: 10),
@@ -41,17 +91,66 @@ struct QuickSwitchBottomSheet: View {
                 }
                 .padding(.top, 4)
 
-                // Row 1: Video Modules
+                // Row 1: Video Servers (Multi-instance, just like gallery plugins!)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("刷视频")
+                    HStack {
+                        Text("刷视频（多源 / 多 NAS）")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("+ 添加视频源") {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                onAddVideoServer()
+                            }
+                        }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    HStack(spacing: 10) {
-                        videoTile(mode: .tiktoknas, subtitle: "NAS 本地短视频")
-                        videoTile(mode: .tripick, subtitle: "瀑布流与缓存")
+                        .foregroundStyle(.blue)
                     }
-                    videoTile(mode: .reeldeck, subtitle: "作者影库 · 批量管理 · 续看")
+
+                    LazyVGrid(columns: twoColumns, spacing: 10) {
+                        ForEach(nasViewModel.serverProfiles) { prof in
+                            let selected = activeMode == .tiktoknas && nasViewModel.activeProfileID == prof.id
+                            serverTile(
+                                title: prof.name,
+                                badge: "NAS片库",
+                                urlText: prof.baseURL,
+                                icon: FeiNiuAppMode.tiktoknas.icon,
+                                isSelected: selected
+                            ) {
+                                Task { await nasViewModel.selectServerProfile(prof) }
+                                onSelectVideoMode(.tiktoknas)
+                            }
+                        }
+
+                        ForEach(triPickViewModel.serverProfiles) { prof in
+                            let selected = activeMode == .tripick && triPickViewModel.activeProfileID == prof.id
+                            serverTile(
+                                title: prof.name,
+                                badge: "TriPick",
+                                urlText: prof.baseURL,
+                                icon: FeiNiuAppMode.tripick.icon,
+                                isSelected: selected
+                            ) {
+                                Task { await triPickViewModel.selectServerProfile(prof) }
+                                onSelectVideoMode(.tripick)
+                            }
+                        }
+
+                        ForEach(reelDeckViewModel.serverProfiles) { prof in
+                            let selected = activeMode == .reeldeck && reelDeckViewModel.activeProfileID == prof.id
+                            serverTile(
+                                title: prof.name,
+                                badge: "ReelDeck",
+                                urlText: prof.baseURL,
+                                icon: FeiNiuAppMode.reeldeck.icon,
+                                isSelected: selected
+                            ) {
+                                Task { await reelDeckViewModel.selectServerProfile(prof) }
+                                onSelectVideoMode(.reeldeck)
+                            }
+                        }
+                    }
                 }
 
                 // Row 2: Local Gallery / Comic Plugins
@@ -123,7 +222,7 @@ struct QuickSwitchBottomSheet: View {
                     }
                 } label: {
                     HStack {
-                        Label("打开完整左侧栏（最近阅读 / 编辑插件 / 清理缓存）", systemImage: "sidebar.left")
+                        Label("打开完整左侧栏（管理所有源 / 最近阅读 / 清理缓存）", systemImage: "sidebar.left")
                             .font(.caption.weight(.medium))
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -142,40 +241,47 @@ struct QuickSwitchBottomSheet: View {
         }
     }
 
-    private func videoTile(mode: FeiNiuAppMode, subtitle: String) -> some View {
-        let isSelected = activeMode == mode
-        return Button {
+    private func serverTile(
+        title: String,
+        badge: String,
+        urlText: String,
+        icon: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             dismiss()
-            onSelectVideoMode(mode)
+            action()
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: mode.icon)
-                    .font(.title3)
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.body)
                     .foregroundStyle(isSelected ? .white : .blue)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 32, height: 32)
                     .background(
                         isSelected ? Color.blue : Color.blue.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 10)
+                        in: RoundedRectangle(cornerRadius: 9)
                     )
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.title)
-                        .font(.subheadline.bold())
+                    Text(title)
+                        .font(.caption.bold())
                         .foregroundStyle(.primary)
-                    Text(subtitle)
+                        .lineLimit(1)
+                    Text(badge)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(11)
+            .padding(10)
             .background(
                 isSelected ? Color.blue.opacity(0.14) : Color.primary.opacity(0.05),
-                in: RoundedRectangle(cornerRadius: 15)
+                in: RoundedRectangle(cornerRadius: 14)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 15)
+                RoundedRectangle(cornerRadius: 14)
                     .stroke(isSelected ? Color.blue.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
             )
         }

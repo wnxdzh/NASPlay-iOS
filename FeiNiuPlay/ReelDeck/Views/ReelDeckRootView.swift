@@ -5,6 +5,7 @@ struct ReelDeckRootView: View {
     @EnvironmentObject private var viewModel: ReelDeckViewModel
     @State private var showSettings = false
     @State private var draftURL = ""
+    @State private var showFavoritesOnly = false
     @Namespace private var heroNamespace
 
     private let twoColumns = [
@@ -71,20 +72,22 @@ struct ReelDeckRootView: View {
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
-                            if viewModel.libraries.count > 1 {
-                                libraryFilterStrip
-                            }
+                            libraryFilterStrip
 
-                            LazyVGrid(columns: twoColumns, spacing: 14) {
-                                ForEach(viewModel.filteredAuthors) { author in
-                                    NavigationLink(value: author) {
-                                        authorCard(author)
+                            if showFavoritesOnly {
+                                favoritesGridSection
+                            } else {
+                                LazyVGrid(columns: twoColumns, spacing: 14) {
+                                    ForEach(viewModel.filteredAuthors) { author in
+                                        NavigationLink(value: author) {
+                                            authorCard(author)
+                                        }
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
                                 }
+                                .padding(.horizontal, 12)
+                                .padding(.bottom, 32)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 32)
                         }
                         .padding(.top, 8)
                     }
@@ -188,20 +191,39 @@ struct ReelDeckRootView: View {
     private var libraryFilterStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                filterPill(title: "全部 (\(viewModel.authors.count))", id: nil)
+                filterPill(title: "全部 (\(viewModel.authors.count))", id: nil, isFav: false)
+                favoritesFilterPill
                 ForEach(viewModel.libraries) { lib in
-                    filterPill(title: "\(lib.name) (\(lib.authorCount ?? 0))", id: lib.id)
+                    filterPill(title: "\(lib.name) (\(lib.authorCount ?? 0))", id: lib.id, isFav: false)
                 }
             }
             .padding(.horizontal, 12)
         }
     }
 
-    private func filterPill(title: String, id: String?) -> some View {
-        let active = viewModel.selectedLibraryId == id
+    private var favoritesFilterPill: some View {
+        let count = viewModel.favoriteVideos.count
         return Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                showFavoritesOnly = true
+            }
+        } label: {
+            Label("收藏 (\(count))", systemImage: "heart.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(showFavoritesOnly ? .white : .pink.opacity(0.9))
+                .padding(.horizontal, 13)
+                .padding(.vertical, 7)
+                .background(showFavoritesOnly ? Color.pink : Color.white.opacity(0.1), in: Capsule())
+        }
+    }
+
+    private func filterPill(title: String, id: String?, isFav: Bool) -> some View {
+        let active = !showFavoritesOnly && viewModel.selectedLibraryId == id
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                showFavoritesOnly = false
                 viewModel.selectedLibraryId = id
             }
         } label: {
@@ -211,6 +233,73 @@ struct ReelDeckRootView: View {
                 .padding(.horizontal, 13)
                 .padding(.vertical, 7)
                 .background(active ? Color.accentColor : Color.white.opacity(0.1), in: Capsule())
+        }
+    }
+
+    @ViewBuilder
+    private var favoritesGridSection: some View {
+        let favs = viewModel.favoriteVideos
+        if favs.isEmpty {
+            VStack(spacing: 12) {
+                Image(systemName: "heart.slash")
+                    .font(.system(size: 40, weight: .light))
+                    .foregroundStyle(.white.opacity(0.5))
+                Text("暂无收藏视频")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+                Text("播放视频时点击右侧爱心即可在此汇总查看")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 72)
+        } else {
+            LazyVGrid(columns: twoColumns, spacing: 12) {
+                ForEach(favs) { video in
+                    let thumbURL = ReelDeckFormatters.resolveURL(baseURL: viewModel.baseURL, path: video.posterUrl)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        viewModel.startPlayingFavorites(startingWith: video)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Color.clear
+                                .aspectRatio(0.75, contentMode: .fit)
+                                .overlay {
+                                    GalleryThumbView(url: thumbURL, authHeaders: [:], aspectRatio: 0.75)
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(alignment: .topTrailing) {
+                                    Image(systemName: "heart.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(.pink)
+                                        .padding(6)
+                                        .background(.black.opacity(0.5), in: Circle())
+                                        .padding(6)
+                                }
+                                .overlay(alignment: .bottomLeading) {
+                                    if let author = video.authorName {
+                                        Text(author)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(.black.opacity(0.6), in: Capsule())
+                                            .padding(6)
+                                    }
+                                }
+                            Text(video.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                        }
+                        .padding(6)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 32)
         }
     }
 

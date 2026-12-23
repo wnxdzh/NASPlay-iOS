@@ -84,20 +84,17 @@ struct FeiNiuRootView: View {
     @State private var previousMode: FeiNiuAppMode? = nil
     @State private var showAddGallerySource = false
     @State private var editingGallerySource: GalleryPluginSource?
+    @State private var showAddVideoServer = false
+    @State private var editingVideoServer: (kind: VideoSourceKind, profile: VideoServerProfile)?
     @State private var recentReaderLaunch: GalleryReaderLaunchContext?
 
-    private var canRootEdgeOpenQuickSwitch: Bool {
-        guard !sidebarOpen, !quickSwitchOpen, recentReaderLaunch == nil else { return false }
-        switch activeMode {
-        case .gallery:
-            return !inGalleryDetail
-        case .tiktoknas:
-            return true
-        case .tripick:
-            return triPickViewModel.presentedSession == nil
-        case .reeldeck:
-            return reelDeckViewModel.activeSession == nil
-        }
+    private var showEdgeHandle: Bool {
+        FeiNiuChromePolicy.shouldShowEdgeHandle(
+            mode: activeMode,
+            triPickHasPresentation: triPickViewModel.presentedSession != nil,
+            sidebarOpen: sidebarOpen,
+            quickSwitchOpen: quickSwitchOpen
+        )
     }
 
     private var isFullscreenVideoPlaying: Bool {
@@ -155,36 +152,12 @@ struct FeiNiuRootView: View {
                         .transition(.opacity)
                     }
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    if showVideoSidebarTrigger && activeMode == .tiktoknas {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                .overlay {
+                    if showEdgeHandle {
+                        GlobalRightEdgeHandleOverlay(dimmed: isFullscreenVideoPlaying) {
                             quickSwitchOpen = true
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "square.grid.2x2.fill")
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text("切库")
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(0.26), lineWidth: 0.7))
                         }
-                        .padding(.trailing, 14)
-                        .padding(.bottom, 76)
-                        .transition(.opacity)
                     }
-                }
-                .rightEdgeSwipeBack(
-                    isEnabled: canRootEdgeOpenQuickSwitch,
-                    idleHint: "左滑切换来源",
-                    releaseHint: "松手切换来源",
-                    enableLongHoldQuickSwitch: false
-                ) {
-                    quickSwitchOpen = true
                 }
 
             if sidebarOpen {
@@ -198,6 +171,9 @@ struct FeiNiuRootView: View {
                     activeMode: $activeMode,
                     isOpen: $sidebarOpen,
                     galleryStore: galleryStore,
+                    nasViewModel: nasViewModel,
+                    triPickViewModel: triPickViewModel,
+                    reelDeckViewModel: reelDeckViewModel,
                     onSelectVideoMode: { mode in
                         switchMode(to: mode)
                     },
@@ -207,6 +183,14 @@ struct FeiNiuRootView: View {
                     },
                     onAddSource: { showAddGallerySource = true },
                     onEditSource: { src in editingGallerySource = src },
+                    onAddVideoServer: {
+                        editingVideoServer = nil
+                        showAddVideoServer = true
+                    },
+                    onEditVideoServer: { kind, prof in
+                        editingVideoServer = (kind, prof)
+                        showAddVideoServer = true
+                    },
                     onOpenRecent: { prog in
                         switchMode(to: .gallery)
                         Task { await launchRecent(prog) }
@@ -264,6 +248,9 @@ struct FeiNiuRootView: View {
                 activeMode: activeMode,
                 previousMode: previousMode,
                 galleryStore: galleryStore,
+                nasViewModel: nasViewModel,
+                triPickViewModel: triPickViewModel,
+                reelDeckViewModel: reelDeckViewModel,
                 onSelectVideoMode: { mode in
                     switchMode(to: mode)
                 },
@@ -276,11 +263,39 @@ struct FeiNiuRootView: View {
                 },
                 onAddSource: {
                     showAddGallerySource = true
+                },
+                onAddVideoServer: {
+                    editingVideoServer = nil
+                    showAddVideoServer = true
                 }
             )
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
             .presentationBackground(.ultraThinMaterial)
+        }
+        .sheet(isPresented: $showAddVideoServer) {
+            AddVideoServerSourceSheet(
+                initialKind: editingVideoServer?.kind ?? .reeldeck,
+                editingProfile: editingVideoServer?.profile
+            ) { kind, profile in
+                switch kind {
+                case .reeldeck:
+                    Task {
+                        await reelDeckViewModel.upsertServerProfile(profile)
+                        switchMode(to: .reeldeck)
+                    }
+                case .tiktoknas:
+                    Task {
+                        await nasViewModel.upsertServerProfile(profile)
+                        switchMode(to: .tiktoknas)
+                    }
+                case .tripick:
+                    Task {
+                        await triPickViewModel.upsertServerProfile(profile)
+                        switchMode(to: .tripick)
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showAddGallerySource) {
             GalleryAddEditSourceSheet { newSrc in

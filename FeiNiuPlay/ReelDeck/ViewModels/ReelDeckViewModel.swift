@@ -108,6 +108,40 @@ final class ReelDeckViewModel: ObservableObject {
         }
     }
 
+    var favoriteVideos: [ReelDeckVideo] {
+        var seen: Set<String> = []
+        var collected: [ReelDeckVideo] = []
+        for author in authors {
+            for v in (author.flatVideos ?? []) where favoriteIDs.contains(v.id) {
+                if seen.insert(v.id).inserted {
+                    collected.append(v)
+                }
+            }
+        }
+        return Self.computeSortedVideos(collected)
+    }
+
+    func startPlayingFavorites(startingWith video: ReelDeckVideo) {
+        let favs = favoriteVideos
+        let savedTime = progressMap[video.id]?.time ?? 0
+        let favAuthor = ReelDeckAuthor(
+            id: "__favorites__",
+            name: "我的收藏",
+            libraryId: nil,
+            libraryName: "收藏列表",
+            coverUrl: video.posterUrl,
+            videoCount: favs.count,
+            latestDate: video.dateLabel,
+            flatVideos: favs
+        )
+        activeSession = ReelDeckPlayerSession(
+            author: favAuthor,
+            videos: favs.isEmpty ? [video] : favs,
+            initialVideoID: video.id,
+            initialSeekSeconds: savedTime > 1.5 ? savedTime : 0
+        )
+    }
+
     func sortedVideos(for author: ReelDeckAuthor) -> [ReelDeckVideo] {
         if let cached = sortedVideosByAuthor[author.id] {
             return cached

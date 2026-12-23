@@ -185,6 +185,14 @@ struct TriPickHeroVideoPlayerView: View {
                     }
                     .allowsHitTesting(false)
                 }
+                // Global right-edge white pill (works inside TriPick fullscreen player)
+                GlobalRightEdgeHandleOverlay(dimmed: !isOverlayVisible) {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                        NotificationCenter.default.post(name: .nasPlayOpenQuickSwitch, object: nil)
+                    }
+                }
+                .zIndex(60)
             }
             .scaleEffect(1.0 - CGFloat(rightEdgeDismissProgress) * 0.08)
             .offset(x: rightEdgeDragX * 0.42)
@@ -496,7 +504,7 @@ private struct TriPickPlayerSlideView: View {
                                 .animation(.easeInOut(duration: 0.22), value: showControls)
                         }
                         .padding(.trailing, 10)
-                        .padding(.bottom, showControls ? 142 : 92)
+                        .padding(.bottom, showControls ? 104 : 34)
                     }
                     .zIndex(30)
                 }
@@ -618,27 +626,6 @@ private struct TriPickPlayerSlideView: View {
             }
             .buttonStyle(.plain)
 
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                playerPool.isMuted.toggle()
-                if showControls { onScheduleAutoHide() }
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: playerPool.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(playerPool.isMuted ? .orange : .white)
-                        .frame(width: 44, height: 44)
-                        .background(.ultraThinMaterial, in: Circle())
-                    Text(playerPool.isMuted ? "静音" : "声音")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.88))
-                }
-                .frame(width: 58)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
             if item.source == "pektino" || item.source == "twiclip" {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -671,9 +658,39 @@ private struct TriPickPlayerSlideView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+            } else {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    playerPool.isMuted.toggle()
+                    if showControls { onScheduleAutoHide() }
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: playerPool.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(playerPool.isMuted ? .orange : .white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                        Text(playerPool.isMuted ? "静音" : "声音")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                    }
+                    .frame(width: 58)
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
 
             Menu {
+                if item.source == "pektino" || item.source == "twiclip" {
+                    Button {
+                        playerPool.isMuted.toggle()
+                        if showControls { onScheduleAutoHide() }
+                    } label: {
+                        Label(playerPool.isMuted ? "取消静音" : "开启静音", systemImage: playerPool.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    }
+                }
+
                 if let originStr = item.preferredOriginURL, let originURL = URL(string: originStr) {
                     Button {
                         openURL(originURL)

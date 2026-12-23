@@ -6,6 +6,96 @@ struct VideoServerProfile: Codable, Identifiable, Equatable, Hashable {
     var baseURL: String
 }
 
+enum VideoSourceKind: String, CaseIterable, Identifiable {
+    case reeldeck
+    case tiktoknas
+    case tripick
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .reeldeck: return "ReelDeck"
+        case .tiktoknas: return "NAS片库"
+        case .tripick: return "TriPick"
+        }
+    }
+
+    var placeholderURL: String {
+        switch self {
+        case .reeldeck: return ReelDeckDefaults.defaultBaseURL
+        case .tiktoknas: return NASDefaults.defaultBaseURL
+        case .tripick: return TriPickDefaults.defaultBaseURL
+        }
+    }
+}
+
+struct AddVideoServerSourceSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let initialKind: VideoSourceKind
+    let editingProfile: VideoServerProfile?
+    let onSave: (VideoSourceKind, VideoServerProfile) -> Void
+
+    @State private var kind: VideoSourceKind = .reeldeck
+    @State private var name: String = ""
+    @State private var url: String = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if editingProfile == nil {
+                    Section("视频源类型") {
+                        Picker("类型", selection: $kind) {
+                            ForEach(VideoSourceKind.allCases) { k in
+                                Text(k.title).tag(k)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
+
+                Section("名称（便于区分飞牛 / Unraid 等）") {
+                    TextField("例如：飞牛 ReelDeck / Unraid ReelDeck", text: $name)
+                }
+
+                Section("服务地址") {
+                    TextField(kind.placeholderURL, text: $url)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+            }
+            .navigationTitle(editingProfile == nil ? "添加刷视频源" : "编辑\(kind.title)源")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let cleanURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let profile = VideoServerProfile(
+                            id: editingProfile?.id ?? UUID().uuidString,
+                            name: cleanName.isEmpty ? kind.title : cleanName,
+                            baseURL: cleanURL.isEmpty ? kind.placeholderURL : cleanURL
+                        )
+                        onSave(kind, profile)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+            .onAppear {
+                kind = initialKind
+                name = editingProfile?.name ?? ""
+                url = editingProfile?.baseURL ?? ""
+            }
+        }
+    }
+}
+
 enum VideoServerProfileStore {
     static func load(
         profilesKey: String,
