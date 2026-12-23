@@ -85,14 +85,14 @@ struct ReelDeckPlayerView: View {
                     Spacer()
 
                     Menu {
-                        ForEach(VideoScrubMath.speedRateOptions, id: \.rate) { opt in
+                        ForEach(LongPressSpeedOption.allCases) { opt in
                             Button {
-                                longPressRate = opt.rate
-                                VideoScrubMath.saveLongPressRate(opt.rate)
+                                longPressRate = opt.rawValue
+                                VideoScrubMath.saveLongPressRate(opt.rawValue)
                             } label: {
                                 HStack {
                                     Text("长按 \(opt.label) 倍速")
-                                    if longPressRate == opt.rate { Image(systemName: "checkmark") }
+                                    if longPressRate == opt.rawValue { Image(systemName: "checkmark") }
                                 }
                             }
                         }
