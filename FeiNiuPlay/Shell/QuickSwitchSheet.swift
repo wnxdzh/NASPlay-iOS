@@ -72,10 +72,11 @@ struct QuickSwitchBottomSheet: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
+                HStack(spacing: 8) {
                     Text("快捷切换")
                         .font(.headline.bold())
                     Spacer()
+                    LaunchDefaultPickerMenu(galleryStore: galleryStore)
                     if let prev = previousMode, prev != activeMode {
                         Button {
                             dismiss()
@@ -83,7 +84,7 @@ struct QuickSwitchBottomSheet: View {
                         } label: {
                             Label("切回 \(prev.title)", systemImage: "arrow.uturn.backward")
                                 .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 11)
+                                .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .background(Color.blue.opacity(0.16), in: Capsule())
                         }

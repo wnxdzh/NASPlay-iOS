@@ -4,30 +4,44 @@ import SwiftUI
 struct FeiNiuPlayApp: App {
     @StateObject private var nasViewModel = AppViewModel()
     @StateObject private var triPickViewModel = TriPickViewModel()
-    @StateObject private var galleryStore = GalleryLibraryStore()
+    @StateObject private var galleryStore: GalleryLibraryStore
     @StateObject private var reelDeckViewModel = ReelDeckViewModel()
     @Environment(\.scenePhase) private var scenePhase
 
-    @AppStorage("feiniu_active_mode_v2") private var activeModeRaw: String = FeiNiuAppMode.gallery.rawValue
+    @State private var activeMode: FeiNiuAppMode
+    @State private var pendingLaunchGallerySource: GalleryPluginSource?
 
-    private var activeMode: FeiNiuAppMode {
-        FeiNiuAppMode(rawValue: activeModeRaw) ?? .gallery
+    init() {
+        let store = GalleryLibraryStore()
+        _galleryStore = StateObject(wrappedValue: store)
+
+        let raw = UserDefaults.standard.string(forKey: LaunchDefaultTarget.storageKey)
+            ?? LaunchDefaultTarget.defaultRawValue
+        switch LaunchDefaultTarget.resolve(raw, gallerySources: store.sources) {
+        case .mode(let mode):
+            _activeMode = State(initialValue: mode)
+            _pendingLaunchGallerySource = State(initialValue: nil)
+        case .gallery(let src):
+            _activeMode = State(initialValue: .gallery)
+            _pendingLaunchGallerySource = State(initialValue: src)
+        }
     }
 
     var body: some Scene {
         WindowGroup {
-            FeiNiuRootView(
-                activeMode: Binding(
-                    get: { activeMode },
-                    set: { activeModeRaw = $0.rawValue }
-                )
-            )
-            .environmentObject(nasViewModel)
-            .environmentObject(nasViewModel.playerPool)
-            .environmentObject(triPickViewModel)
-            .environmentObject(triPickViewModel.playerPool)
-            .environmentObject(galleryStore)
-            .environmentObject(reelDeckViewModel)
+            FeiNiuRootView(activeMode: $activeMode)
+                .environmentObject(nasViewModel)
+                .environmentObject(nasViewModel.playerPool)
+                .environmentObject(triPickViewModel)
+                .environmentObject(triPickViewModel.playerPool)
+                .environmentObject(galleryStore)
+                .environmentObject(reelDeckViewModel)
+                .task {
+                    if let src = pendingLaunchGallerySource {
+                        pendingLaunchGallerySource = nil
+                        await galleryStore.selectSource(src)
+                    }
+                }
         }
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {

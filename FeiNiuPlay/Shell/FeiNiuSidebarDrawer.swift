@@ -219,20 +219,24 @@ struct FeiNiuSidebarDrawer: View {
 
             Divider()
 
-            HStack {
-                Button {
-                    GalleryImagePipeline.shared.clearThumbCache()
-                    thumbBytesText = "0 MB"
-                    galleryStore.showToast("已清理封面缩略图缓存")
-                } label: {
-                    Label("清封面缓存 (\(thumbBytesText))", systemImage: "trash.slash")
+            VStack(alignment: .leading, spacing: 10) {
+                LaunchDefaultPickerMenu(galleryStore: galleryStore)
+
+                HStack {
+                    Button {
+                        GalleryImagePipeline.shared.clearThumbCache()
+                        thumbBytesText = "0 MB"
+                        galleryStore.showToast("已清理封面缩略图缓存")
+                    } label: {
+                        Label("清封面缓存 (\(thumbBytesText))", systemImage: "trash.slash")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("v2.5.1")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
-                Text("v2.5")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             }
             .padding(14)
         }

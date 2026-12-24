@@ -338,5 +338,13 @@ final class FeiNiuPlayTests: XCTestCase {
         XCTAssertEqual(loaded.profiles[0].baseURL, "http://192.168.1.99:3000")
         UserDefaults.standard.removeObject(forKey: key)
         UserDefaults.standard.removeObject(forKey: activeKey)
+
+        // Default cold launch target should default to TriPick, or resolve configured modes / gallery sources
+        XCTAssertEqual(LaunchDefaultTarget.defaultRawValue, "tripick")
+        XCTAssertEqual(LaunchDefaultTarget.resolve("tripick", gallerySources: defs), .mode(.tripick))
+        XCTAssertEqual(LaunchDefaultTarget.resolve("reeldeck", gallerySources: defs), .mode(.reeldeck))
+        XCTAssertEqual(LaunchDefaultTarget.resolve("tiktoknas", gallerySources: defs), .mode(.tiktoknas))
+        XCTAssertEqual(LaunchDefaultTarget.resolve("gallery", gallerySources: defs), .mode(.tripick))
+        XCTAssertEqual(LaunchDefaultTarget.resolve("gallery:\(defs[0].id)", gallerySources: defs), .gallery(defs[0]))
     }
 }
