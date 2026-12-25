@@ -658,37 +658,15 @@ private struct TriPickPlayerSlideView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-            } else {
+            }
+
+            Menu {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     playerPool.isMuted.toggle()
                     if showControls { onScheduleAutoHide() }
                 } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: playerPool.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(playerPool.isMuted ? .orange : .white)
-                            .frame(width: 44, height: 44)
-                            .background(.ultraThinMaterial, in: Circle())
-                        Text(playerPool.isMuted ? "静音" : "声音")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.88))
-                    }
-                    .frame(width: 58)
-                    .padding(.vertical, 3)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            Menu {
-                if item.source == "pektino" || item.source == "twiclip" {
-                    Button {
-                        playerPool.isMuted.toggle()
-                        if showControls { onScheduleAutoHide() }
-                    } label: {
-                        Label(playerPool.isMuted ? "取消静音" : "开启静音", systemImage: playerPool.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                    }
+                    Label(playerPool.isMuted ? "取消静音" : "开启静音", systemImage: playerPool.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
                 }
 
                 if let originStr = item.preferredOriginURL, let originURL = URL(string: originStr) {

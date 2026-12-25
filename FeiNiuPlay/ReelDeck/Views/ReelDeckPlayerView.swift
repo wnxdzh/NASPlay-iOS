@@ -202,6 +202,7 @@ private struct ReelDeckVideoPage: View {
     @State private var timeObserver: Any?
     @State private var didSeekInitial = false
     @State private var lastSavedReport: Double = 0
+    @State private var lastScrubHapticStep: Int = -1
 
     private var displayedTime: Double {
         isScrubbing ? scrubPreviewSeconds : currentTime
@@ -224,8 +225,11 @@ private struct ReelDeckVideoPage: View {
             VideoStageGestureOverlay(
                 isActive: isActive,
                 canScrub: duration > 0,
-                isOverlayVisible: hudVisible,
-                onSingleTap: onToggleHUD,
+                isOverlayVisible: hudVisible || isPaused,
+                onSingleTap: {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
+                    onToggleHUD()
+                },
                 onDoubleTap: { _, _ in
                     onToggleFavorite()
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -234,7 +238,9 @@ private struct ReelDeckVideoPage: View {
                     isScrubbing = true
                     scrubBaseSeconds = currentTime
                     scrubPreviewSeconds = currentTime
+                    lastScrubHapticStep = duration > 0 ? Int((currentTime / duration) * 20) : -1
                     player?.pause()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 },
                 onScrubChanged: { dx, width in
                     guard isScrubbing, duration > 0 else { return }
@@ -245,6 +251,11 @@ private struct ReelDeckVideoPage: View {
                         containerWidth: width
                     )
                     scrubPreviewSeconds = target
+                    let step = Int((target / duration) * 20)
+                    if step != lastScrubHapticStep {
+                        lastScrubHapticStep = step
+                        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.55)
+                    }
                     let deltaPct = Int((((target - scrubBaseSeconds) / duration) * 100).rounded())
                     let sign = deltaPct >= 0 ? "+" : ""
                     scrubHUDText = "\(ReelDeckFormatters.formatDuration(target)) / \(ReelDeckFormatters.formatDuration(duration)) (\(sign)\(deltaPct)%)"
@@ -254,6 +265,7 @@ private struct ReelDeckVideoPage: View {
                     let finalTarget = scrubPreviewSeconds
                     isScrubbing = false
                     scrubHUDText = nil
+                    lastScrubHapticStep = -1
                     currentTime = finalTarget
                     player?.seek(to: CMTime(seconds: finalTarget, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
                     if !isPaused && isActive {
@@ -312,10 +324,17 @@ private struct ReelDeckVideoPage: View {
                                 .onChanged { val in
                                     if !isScrubbing {
                                         isScrubbing = true
+                                        lastScrubHapticStep = duration > 0 ? Int((currentTime / duration) * 20) : -1
                                         player?.pause()
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     }
                                     let ratio = max(0, min(1, val.location.x / w))
                                     let target = ratio * duration
+                                    let step = Int(ratio * 20)
+                                    if step != lastScrubHapticStep {
+                                        lastScrubHapticStep = step
+                                        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.55)
+                                    }
                                     scrubPreviewSeconds = target
                                     scrubHUDText = "\(ReelDeckFormatters.formatDuration(target)) / \(ReelDeckFormatters.formatDuration(duration))"
                                     player?.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .init(seconds: 0.12, preferredTimescale: 600), toleranceAfter: .init(seconds: 0.12, preferredTimescale: 600))
@@ -335,6 +354,7 @@ private struct ReelDeckVideoPage: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
                 }
+                .zIndex(25)
             }
         }
         .onAppear { setupIfNeeded() }
@@ -405,38 +425,28 @@ private struct ReelDeckVideoPage: View {
                         Image(systemName: isFavorite ? "heart.fill" : "heart")
                             .font(.system(size: 21, weight: .semibold))
                             .foregroundStyle(isFavorite ? Color(red: 1.0, green: 0.22, blue: 0.37) : .white)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 46, height: 46)
                             .background(.ultraThinMaterial, in: Circle())
                             .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
                         Text(isFavorite ? "已藏" : "收藏")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.white.opacity(0.88))
                     }
-                    .frame(width: 56)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    isMuted.toggle()
-                    player?.isMuted = isMuted
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(isMuted ? .orange : .white)
-                            .frame(width: 44, height: 44)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
-                        Text(isMuted ? "静音" : "声音")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.88))
-                    }
-                    .frame(width: 56)
+                    .frame(width: 58)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
                 Menu {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        isMuted.toggle()
+                        player?.isMuted = isMuted
+                    } label: {
+                        Label(isMuted ? "取消静音" : "开启静音", systemImage: isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    }
+
                     Menu("播放倍速") {
                         ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
                             Button {
@@ -463,14 +473,16 @@ private struct ReelDeckVideoPage: View {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 46, height: 46)
                             .background(.ultraThinMaterial, in: Circle())
                             .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
                         Text("更多")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.white.opacity(0.88))
                     }
-                    .frame(width: 56)
+                    .frame(width: 58)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                 }
             }
             .opacity(hudVisible ? 1.0 : 0.34)
@@ -478,6 +490,7 @@ private struct ReelDeckVideoPage: View {
         .padding(.horizontal, 12)
         .padding(.bottom, hudVisible ? 96 : 34)
         .frame(maxHeight: .infinity, alignment: .bottom)
+        .zIndex(40)
     }
 
     private func setupIfNeeded() {

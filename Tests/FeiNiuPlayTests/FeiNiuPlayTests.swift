@@ -296,7 +296,57 @@ final class FeiNiuPlayTests: XCTestCase {
             sizeBytes: 1000,
             mtimeMs: 2000
         )
+        let compact6 = ReelDeckVideo(
+            id: "v3",
+            authorId: "a1",
+            authorName: "Author",
+            libraryId: "l1",
+            libraryName: "Lib",
+            filename: "202505 Demo.mp4",
+            title: "202505 Demo",
+            dateLabel: nil,
+            dateSortKey: 0,
+            folderPath: "",
+            streamUrl: "/api/stream?id=v3",
+            posterUrl: "/api/thumb?id=v3",
+            sizeBytes: 1000,
+            mtimeMs: 1_750_000_000_000
+        )
+        let folderDated = ReelDeckVideo(
+            id: "v4",
+            authorId: "a1",
+            authorName: "Author",
+            libraryId: "l1",
+            libraryName: "Lib",
+            filename: "clip.mp4",
+            title: "clip",
+            dateLabel: nil,
+            dateSortKey: 0,
+            folderPath: "[2024-06-13] Set",
+            streamUrl: "/api/stream?id=v4",
+            posterUrl: "/api/thumb?id=v4",
+            sizeBytes: 1000,
+            mtimeMs: 1_790_000_000_000
+        )
+        let undated = ReelDeckVideo(
+            id: "v5",
+            authorId: "a1",
+            authorName: "Author",
+            libraryId: "l1",
+            libraryName: "Lib",
+            filename: "random.mp4",
+            title: "random",
+            dateLabel: nil,
+            dateSortKey: 0,
+            folderPath: "",
+            streamUrl: "/api/stream?id=v5",
+            posterUrl: "/api/thumb?id=v5",
+            sizeBytes: 1000,
+            mtimeMs: 1_900_000_000_000
+        )
         XCTAssertEqual(olderShortYear.effectiveSortKey, 20240700)
+        XCTAssertEqual(compact6.effectiveSortKey, 20250500)
+        XCTAssertEqual(folderDated.effectiveSortKey, 20240613)
         XCTAssertGreaterThan(newer.effectiveSortKey, olderShortYear.effectiveSortKey)
 
         let vm = ReelDeckViewModel()
@@ -306,11 +356,12 @@ final class FeiNiuPlayTests: XCTestCase {
             libraryId: "l1",
             libraryName: "Lib",
             coverUrl: nil,
-            videoCount: 2,
+            videoCount: 5,
             latestDate: "2026.11.22",
-            flatVideos: [olderShortYear, newer]
+            flatVideos: [undated, olderShortYear, folderDated, compact6, newer]
         )
-        XCTAssertEqual(vm.sortedVideos(for: author).map(\.id), ["v1", "v2"])
+        // Dated videos must always rank newest-first above undated ones even when undated has newer mtimeMs
+        XCTAssertEqual(vm.sortedVideos(for: author).map(\.id), ["v1", "v3", "v2", "v4", "v5"])
 
         XCTAssertFalse(
             FeiNiuChromePolicy.shouldShowTopSwitcher(

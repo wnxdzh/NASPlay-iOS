@@ -101,10 +101,18 @@ final class ReelDeckViewModel: ObservableObject {
             list = authors
         }
         return list.sorted { a, b in
-            let ka = authorSortKeyMap[a.id] ?? 0
-            let kb = authorSortKeyMap[b.id] ?? 0
-            if ka != kb { return ka > kb }
-            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            let va = sortedVideos(for: a).first
+            let vb = sortedVideos(for: b).first
+            switch (va, vb) {
+            case let (fa?, fb?):
+                return ReelDeckVideo.isNewestFirst(fa, fb)
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            case (nil, nil):
+                return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
         }
     }
 
@@ -150,13 +158,7 @@ final class ReelDeckViewModel: ObservableObject {
     }
 
     nonisolated private static func computeSortedVideos(_ vids: [ReelDeckVideo]) -> [ReelDeckVideo] {
-        let keyed: [(video: ReelDeckVideo, key: Int64, mtime: Double)] = vids.map {
-            ($0, $0.effectiveSortKey, $0.mtimeMs ?? 0)
-        }
-        return keyed.sorted { a, b in
-            if a.key != b.key { return a.key > b.key }
-            return a.mtime > b.mtime
-        }.map(\.video)
+        vids.sorted(by: ReelDeckVideo.isNewestFirst)
     }
 
     private func rebuildAuthorCaches(from list: [ReelDeckAuthor]) async {

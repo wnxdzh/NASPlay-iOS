@@ -356,30 +356,16 @@ struct VideoReelCell: View {
             }
             .buttonStyle(.plain)
 
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                if isOverlayVisible { viewModel.scheduleOverlayAutoHide() }
-                playerPool.isMuted.toggle()
-                viewModel.showToast(playerPool.isMuted ? "已开启静音" : "声音已恢复")
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: playerPool.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(playerPool.isMuted ? .orange : .white)
-                        .frame(width: 46, height: 46)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
-                    Text(playerPool.isMuted ? "静音" : "声音")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.88))
-                }
-                .frame(width: 58)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
             Menu {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    playerPool.isMuted.toggle()
+                    viewModel.showToast(playerPool.isMuted ? "已开启静音" : "声音已恢复")
+                    if isOverlayVisible { viewModel.scheduleOverlayAutoHide() }
+                } label: {
+                    Label(playerPool.isMuted ? "取消静音" : "开启静音", systemImage: playerPool.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                }
+
                 Button {
                     viewModel.cycleAspectMode()
                     if isOverlayVisible { viewModel.scheduleOverlayAutoHide() }

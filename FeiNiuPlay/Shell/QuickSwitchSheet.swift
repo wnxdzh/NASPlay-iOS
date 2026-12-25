@@ -32,17 +32,20 @@ struct RightEdgeSwitchHandle: View {
     }
 }
 
-/// Global overlay helper so full-screen covers (Reader / Players) can also trigger QuickSwitch cleanly.
+/// Global overlay helper so full-screen covers (Reader / Players) can also trigger QuickSwitch cleanly
+/// without blocking underlying UI buttons anywhere outside the 30x88 edge handle itself.
 struct GlobalRightEdgeHandleOverlay: View {
     var dimmed: Bool = false
     let onTrigger: () -> Void
 
     var body: some View {
-        GeometryReader { geo in
-            RightEdgeSwitchHandle(dimmed: dimmed, onTrigger: onTrigger)
-                .position(x: geo.size.width - 15, y: geo.size.height * 0.46)
-        }
-        .ignoresSafeArea()
+        Color.clear
+            .allowsHitTesting(false)
+            .ignoresSafeArea()
+            .overlay(alignment: .trailing) {
+                RightEdgeSwitchHandle(dimmed: dimmed, onTrigger: onTrigger)
+                    .offset(y: -28)
+            }
     }
 }
 

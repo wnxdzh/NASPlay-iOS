@@ -99,47 +99,102 @@ struct ReelDeckVideo: Codable, Identifiable, Equatable, Hashable, Sendable {
     let sizeBytes: Int64?
     let mtimeMs: Double?
 
-    /// Ensures newest videos always sort first, including `YY.MM` / `YYYY.MM.DD` filename prefixes.
-    var effectiveSortKey: Int64 {
+    /// Hierarchical sort key so dated videos ALWAYS rank above undated ones (never mixing
+    /// `YYYYMMDD` integers with billion-scale `mtimeMs` timestamps), parsing `YYYY.MM.DD`,
+    /// `YY.MM(.DD)`, `YYYYMMDD`, and `YYYYMM` across title, filename, and parent `folderPath`.
+    var extractedDateKey: Int64? {
         if let key = dateSortKey, key > 0 {
             return key
         }
-        if let parsed = Self.parseLeadingDateKey(from: title) ?? Self.parseLeadingDateKey(from: filename ?? "") {
+        if let parsed = Self.parseDateKey(in: title) ?? Self.parseDateKey(in: filename ?? "") {
             return parsed
         }
-        if let mtimeMs, mtimeMs > 0 {
-            return Int64(mtimeMs / 1000.0)
+        if let folderPath, !folderPath.isEmpty {
+            let segments = folderPath.split(separator: "/").reversed().map(String.init)
+            for seg in segments {
+                if let parsed = Self.parseDateKey(in: seg) {
+                    return parsed
+                }
+            }
         }
-        return 0
+        return nil
     }
 
-    private static let leadingDateRegex: NSRegularExpression? = try? NSRegularExpression(
-        pattern: #"^(?:20(\d{2})|(\d{2}))[.\-_](\d{1,2})(?:[.\-_](\d{1,2}))?"#
+    var effectiveSortKey: Int64 {
+        extractedDateKey ?? 0
+    }
+
+    static func isNewestFirst(_ a: ReelDeckVideo, _ b: ReelDeckVideo) -> Bool {
+        let da = a.extractedDateKey
+        let db = b.extractedDateKey
+        switch (da, db) {
+        case let (ka?, kb?):
+            if ka != kb { return ka > kb }
+        case (_?, nil):
+            return true
+        case (nil, _?):
+            return false
+        case (nil, nil):
+            break
+        }
+        let ma = a.mtimeMs ?? 0
+        let mb = b.mtimeMs ?? 0
+        if ma != mb { return ma > mb }
+        return a.title.localizedStandardCompare(b.title) == .orderedDescending
+    }
+
+    private static let ymdRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"(?:^|[^\d])(?:20(\d{2})|(\d{2}))[.\-_/](0?[1-9]|1[0-2])(?:[.\-_/](0?[1-9]|[12]\d|3[01]))?(?:[^\d]|$)"#
+    )
+    private static let compact8Regex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"(?:^|[^\d])(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?:[^\d]|$)"#
+    )
+    private static let compact6Regex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"(?:^|[^\d])(20\d{2})(0[1-9]|1[0-2])(?:[^\d]|$)"#
     )
 
-    static func parseLeadingDateKey(from text: String) -> Int64? {
+    static func parseDateKey(in text: String) -> Int64? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let regex = leadingDateRegex,
-              let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) else {
-            return nil
+        guard !trimmed.isEmpty else { return nil }
+        let range = NSRange(trimmed.startIndex..., in: trimmed)
+
+        if let m = ymdRegex?.firstMatch(in: trimmed, range: range) {
+            let yearStr: String? = {
+                if let r = Range(m.range(at: 1), in: trimmed) { return "20" + trimmed[r] }
+                if let r = Range(m.range(at: 2), in: trimmed) { return "20" + trimmed[r] }
+                return nil
+            }()
+            if let yStr = yearStr, let y = Int64(yStr),
+               let mr = Range(m.range(at: 3), in: trimmed),
+               let month = Int64(trimmed[mr]) {
+                var day: Int64 = 0
+                if let dr = Range(m.range(at: 4), in: trimmed), let d = Int64(trimmed[dr]) {
+                    day = d
+                }
+                return y * 10000 + month * 100 + day
+            }
         }
-        let yearStr: String? = {
-            if let r = Range(match.range(at: 1), in: trimmed) { return "20" + trimmed[r] }
-            if let r = Range(match.range(at: 2), in: trimmed) { return "20" + trimmed[r] }
-            return nil
-        }()
-        guard let yStr = yearStr, let year = Int64(yStr),
-              let mRange = Range(match.range(at: 3), in: trimmed),
-              let month = Int64(trimmed[mRange]), (1...12).contains(month) else {
-            return nil
+
+        if let m = compact8Regex?.firstMatch(in: trimmed, range: range),
+           let yr = Range(m.range(at: 1), in: trimmed),
+           let mr = Range(m.range(at: 2), in: trimmed),
+           let dr = Range(m.range(at: 3), in: trimmed),
+           let y = Int64(trimmed[yr]), let mo = Int64(trimmed[mr]), let d = Int64(trimmed[dr]) {
+            return y * 10000 + mo * 100 + d
         }
-        var day: Int64 = 0
-        if let dRange = Range(match.range(at: 4), in: trimmed),
-           let d = Int64(trimmed[dRange]), (1...31).contains(d) {
-            day = d
+
+        if let m = compact6Regex?.firstMatch(in: trimmed, range: range),
+           let yr = Range(m.range(at: 1), in: trimmed),
+           let mr = Range(m.range(at: 2), in: trimmed),
+           let y = Int64(trimmed[yr]), let mo = Int64(trimmed[mr]) {
+            return y * 10000 + mo * 100
         }
-        return year * 10000 + month * 100 + day
+
+        // Handle pure 4-digit year folder names like "2026" or "2020"
+        if trimmed.count == 4, let y = Int64(trimmed), (1990...2099).contains(y) {
+            return y * 10000
+        }
+        return nil
     }
 }
 
